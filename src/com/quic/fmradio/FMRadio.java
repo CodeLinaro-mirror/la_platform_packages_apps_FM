@@ -35,6 +35,8 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.hardware.FMRxAPI.FmReceiver;
+import android.hardware.FMRxAPI.FmReceiver.FmRxScanTime;
+import android.hardware.FMRxAPI.FmReceiver.FmRxSrchMode;
 import android.hardware.FMRxAPI.FmRxEvCallbacksAdaptor;
 import android.os.Bundle;
 import android.os.Handler;
@@ -67,6 +69,8 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Locale;
 
+
+
 public class FMRadio extends Activity {
     private static final String TAG = "FMRadio";
 
@@ -74,15 +78,11 @@ public class FMRadio extends Activity {
 
     private static final int MENU_SCAN_START = Menu.FIRST + 2;
     private static final int MENU_SCAN_STOP = Menu.FIRST + 3;
-
     private static final int MENU_RECORD_START = Menu.FIRST + 4;
     private static final int MENU_RECORD_STOP = Menu.FIRST + 5;
-
     private static final int MENU_SLEEP = Menu.FIRST + 6;
     private static final int MENU_SLEEP_CANCEL = Menu.FIRST + 7;
-
     private static final int MENU_SETTINGS = Menu.FIRST + 8;
-
     private static final int MENU_WIRED_HEADSET = Menu.FIRST + 9;
 
     private static final int DIALOG_SEARCH = 1;
@@ -136,6 +136,7 @@ public class FMRadio extends Activity {
     private TextView mSleepMsgTV;
     private TextView mRecordingMsgTV;
 
+    private double mOutputFreq;
     private double mFrequencyBand_Min = 88.1;
     private double mFrequencyBand_Max = 107.9;
     private double mFrequencyBand_Stepsize = 0.2;
@@ -146,6 +147,7 @@ public class FMRadio extends Activity {
     private static boolean mMuteMode = false;
     private static boolean mTurnedOnMode = true;
     private static boolean mScanningMode = false;
+    private static boolean mIsSeeking = false;
     private Animation mPresetButtonAnimation = null;
 
     private static PresetStation mTunedStation = new PresetStation("", 102.1);
@@ -166,7 +168,6 @@ public class FMRadio extends Activity {
                 R.anim.preset_select);
 
         mPrefs = new FmSharedPreferences(this);
-
         mMuteButton = (ImageButton) findViewById(R.id.btn_silent);
         mMuteButton.setOnClickListener(mMuteModeClickListener);
 
@@ -249,6 +250,10 @@ public class FMRadio extends Activity {
     protected void onPause() {
         super.onPause();
         mPrefs.Save();
+        if(mTurnedOnMode){
+            startService(new Intent(FMRadio.this,
+                    FmBackground.class));
+        }
         SharedPreferences.Editor editor = getPreferences(0).edit();
         editor.putString(PREF_LAST_TUNED_FREQUENCY, mTuneStationFrequencyTV
                 .getText().toString());
@@ -259,6 +264,8 @@ public class FMRadio extends Activity {
     @Override
     public void onResume() {
         super.onResume();
+        stopService(new Intent(FMRadio.this,
+                FmBackground.class));
         SharedPreferences prefs = getPreferences(0);
         String restoredText = prefs.getString(PREF_LAST_TUNED_FREQUENCY,
                 DEFAULT_LAST_TUNED_FREQUENCY);
@@ -356,7 +363,6 @@ public class FMRadio extends Activity {
         if (item != null) {
             item.setVisible(scanActive && radioOn);
         }
-
         item = menu.findItem(MENU_RECORD_START);
         if (item != null) {
             item.setVisible(!recording && radioOn);
@@ -440,14 +446,11 @@ public class FMRadio extends Activity {
     public void onCreateContextMenu(ContextMenu menu, View view,
             ContextMenuInfo menuInfo) {
         super.onCreateContextMenu(menu, view, menuInfo);
-
         /* SHow the context menu for the station */
         if (findViewById(R.id.stationinfo_layout) != null) {
             if (view.getId() == R.id.stationinfo_layout) {
-
                 menu.setHeaderTitle(mTuneStationFrequencyTV.getText() + " - "
                         + mStationCallSignTV.getText());
-
                 if (isRecording()) {
                     menu.add(0, MENU_RECORD_STOP, 0, R.string.menu_record_stop)
                             .setIcon(R.drawable.ic_menu_record);
@@ -814,7 +817,6 @@ public class FMRadio extends Activity {
         case DIALOG_SEARCH: {
             return createSearchDlg(id);
         }
-
         case DIALOG_SLEEP: {
             return createSleepDlg(id);
         }
@@ -1191,6 +1193,7 @@ public class FMRadio extends Activity {
         mMuteMode = false;
         mScanningMode = false;
         enableRadioOnOffUI(true);
+        radioOnOff(mTurnedOnMode);
     }
 
     public void TurnOffRadio() {
@@ -1200,6 +1203,7 @@ public class FMRadio extends Activity {
         mMuteMode = !mTurnedOnMode;
         endSleepTimer();
         enableRadioOnOffUI(false);
+        radioOnOff(mTurnedOnMode);
     }
 
     private View.OnClickListener mTurnOnOffClickListener = new View.OnClickListener() {
@@ -1301,7 +1305,6 @@ public class FMRadio extends Activity {
                 expired = false;
             }
         }
-        // Log.d(TAG, "hasSleepTimerExpired - " + expired);
         return expired;
     }
 
@@ -1310,7 +1313,6 @@ public class FMRadio extends Activity {
         if (mSleepAtPhoneTime > 0) {
             active = true;
         }
-        // Log.d(TAG, "isSleepTimerActive - " + active);
         return active;
     }
 
@@ -1405,22 +1407,23 @@ public class FMRadio extends Activity {
     }
 
     private void SeekPreviousStation() {
-        mTunedStation.setFrequency(getPrevSeekFrequency());
-        mTunedStation.setName("");
-        mTunedStation.setStationId("");
-        mTunedStation.setPty("");
-        updateStationfInfoUI();
-        updateRadio();
+        synchronized(mTuneStationFrequencyTV){
+            if(!mIsSeeking)
+                mIsSeeking = true;
+            else
+                mIsSeeking = false;
+        }
+        mReceiver.FmRxApi_SearchStations(FmRxSrchMode.FM_RX_SRCH_MODE_SEEK_DOWN, FmRxScanTime.FM_RX_DWELL_PERIOD_2S);
     }
 
     private void SeekNextStation() {
-        mTunedStation.setFrequency(getNextSeekFrequency());
-        mTunedStation.setName("");
-        mTunedStation.setStationId("");
-        mTunedStation.setPty("");
-        updateStationfInfoUI();
-        updateRadio();
-
+        synchronized(mTuneStationFrequencyTV){
+            if(!mIsSeeking)
+                mIsSeeking = true;
+            else
+                mIsSeeking = false;
+        }
+        mReceiver.FmRxApi_SearchStations(FmRxSrchMode.FM_RX_SRCH_MODE_SEEK_UP, FmRxScanTime.FM_RX_DWELL_PERIOD_2S);
     }
 
     public void enableRadioOnOffUI(boolean bEnable) {
@@ -1510,7 +1513,6 @@ public class FMRadio extends Activity {
                 : View.INVISIBLE));
         mRadioTextTV.setVisibility(((bEnable == true) ? View.VISIBLE
                 : View.INVISIBLE));
-
         mRSSI
                 .setVisibility(((bEnable == true) ? View.VISIBLE
                         : View.INVISIBLE));
@@ -1519,11 +1521,9 @@ public class FMRadio extends Activity {
     }
 
     public void showPresetAddedUI(double frequency) {
-
     }
 
     private void setupPresetLayout() {
-
         int numStations = mPrefs.getListStationCount();
         int addedStations = 0;
         Log.d(TAG, "setupPresetLayout: numStations" + numStations
@@ -1590,44 +1590,110 @@ public class FMRadio extends Activity {
             public void FmRxEvEnableReceiver() {
 
             };
+            public void FmRxEvSearchComplete(double freq){
+                Log.d(TAG, "Got: " +freq);
+                double old = mTunedStation.getFrequency();
+                if(freq > old){
+                    stepToNext(old, freq, true);
+                }else{
+                    stepToNext(old, freq, false);
+                }
+            };
             public void FmRxEvRdsRtInfo(StringBuffer RTData) {
-                Log.d("Event thing", "Blah " + RTData);
+                Log.d(TAG, "Blah " + RTData);
                 StringBuffer sb = new StringBuffer();
                 sb.append("");
                 mReceiver.FmRxApi_RxGetRTInfo(sb);
-                Log.d("Get RT Info", "" + sb);
+                Log.d(TAG, "" + sb);
                 updateRt(sb);
                 mHandler.post(mUpdateRt);
-
-
             };
         };
         mReceiver = new FmReceiver();
         mReceiver.FmApi_Acquire("/dev/radio0");
-
+        mReceiver.FmApi_RegisterClient(ad);
     }
     /* TODO: Comment for emu */
     private void radioOnOff(boolean on) {
-        if(on)
+        if(on){
             mReceiver.FmApi_Enable(null);
-        else
+        } else {
             mReceiver.FmApi_Disable();
-
+        }
     }
+
     private void updateRadio(){
         radioTune(mTunedStation.getFrequency());
     }
+
     private void radioTune(double freq){
         mReceiver.FmApi_SetStation(freq);
     }
+
     /* Create runnable for posting */
     final Runnable mUpdateRt = new Runnable() {
         public void run() {
             mRadioTextTV.setText(mRadioText);
         }
     };
+
     private void updateRt(StringBuffer sb){
         mRadioText = sb;
     }
+
+    private void stepToNext(final double start, final double end, final boolean up){
+        Log.d(TAG, "Enterring next: " + start + " end: " + end);
+        Thread stepThread = new Thread(){
+        public void run() {
+            int temp = (int) (start*10.0);
+            int end_int = (int)(end*10.0);
+            while(temp!=end_int){
+                if(up){
+                    temp +=2;
+                    if (temp > (int)(mFrequencyBand_Max*10)) {
+                        temp = (int)(mFrequencyBand_Min*10);
+                    }
+                }else{
+                    temp -=2;
+                    if (temp < (int)mFrequencyBand_Min*10) {
+                        temp = (int) (mFrequencyBand_Max*10);
+                    }
+                }
+                synchronized(mTuneStationFrequencyTV){
+                    if(!mIsSeeking){
+                        mOutputFreq = start;
+                        mHandler.post(mUpdateFrequency);
+                        mTunedStation.setFrequency(start);
+                        mTunedStation.setName("");
+                        mTunedStation.setStationId("");
+                        mTunedStation.setPty("");
+                        return;
+                    }
+                }
+                mOutputFreq = ((double)(temp/10.0));
+                mHandler.post(mUpdateFrequency);
+                try {
+                    sleep(100);
+                } catch (InterruptedException e) {
+                    e.printStackTrace();
+                }
+                yield();
+                }
+                mTunedStation.setFrequency(end);
+                mTunedStation.setName("");
+                mTunedStation.setStationId("");
+                mTunedStation.setPty("");
+                synchronized(mTuneStationFrequencyTV){
+                    mIsSeeking = false;
+                }
+        } };
+        stepThread.start();
+    }
+
+    final Runnable mUpdateFrequency = new Runnable() {
+        public void run() {
+            mTuneStationFrequencyTV.setText(String.valueOf(mOutputFreq));
+        }
+    };
 
 }
