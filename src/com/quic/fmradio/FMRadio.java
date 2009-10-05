@@ -31,6 +31,7 @@ package com.quic.fmradio;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -38,6 +39,7 @@ import android.hardware.FMRxAPI.FmReceiver;
 import android.hardware.FMRxAPI.FmReceiver.FmRxScanTime;
 import android.hardware.FMRxAPI.FmReceiver.FmRxSrchMode;
 import android.hardware.FMRxAPI.FmRxEvCallbacksAdaptor;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
@@ -152,6 +154,8 @@ public class FMRadio extends Activity {
 
     private static PresetStation mTunedStation = new PresetStation("", 102.1);
 
+    private AudioManager mAudioManager;
+
     /* Radio Vars */
     private FmReceiver mReceiver;
     final Handler mHandler = new Handler();
@@ -161,7 +165,17 @@ public class FMRadio extends Activity {
     /** Called when the activity is first created. */
     @Override
     public void onCreate(Bundle savedInstanceState) {
+
         super.onCreate(savedInstanceState);
+
+        Log.d(TAG, "creating mAudioManager instance ... \n");
+	// get the instance of audioManager
+	mAudioManager = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
+        Log.d(TAG, "mAudioManager instance created ... \n");
+
+        Log.d(TAG, "onCreate - Height : "+ getWindowManager().getDefaultDisplay().getHeight()
+        + " - Width  : "+ getWindowManager().getDefaultDisplay().getWidth());
+
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setContentView(R.layout.main);
         mPresetButtonAnimation = AnimationUtils.loadAnimation(this,
@@ -227,8 +241,9 @@ public class FMRadio extends Activity {
         setupPresetLayout();
         enableRadioOnOffUI(mTurnedOnMode);
         /* TODO: comment for surf */
-        setUpRadio();
-        radioOnOff(true);
+
+       setUpRadio();
+       radioOnOff(true);
     }
 
     @Override
@@ -1617,8 +1632,19 @@ public class FMRadio extends Activity {
     private void radioOnOff(boolean on) {
         if(on){
             mReceiver.FmApi_Enable(null);
+
+            Log.d(TAG, "mAudioManager.setFmRadioOn = true \n" );
+	    // This sets up the FM radio device
+	    mAudioManager.setFmRadioOn(true);
+            Log.d(TAG, "mAudioManager.setFmRadioOn done \n" );
+
         } else {
             mReceiver.FmApi_Disable();
+
+            Log.d(TAG, "mAudioManager.setFmRadioOn = false \n" );
+	    // This will disable the FM radio device
+	    mAudioManager.setFmRadioOn(false);
+            Log.d(TAG, "mAudioManager.setFmRadioOn false done \n" );
         }
     }
 
