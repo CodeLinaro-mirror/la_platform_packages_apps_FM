@@ -38,6 +38,7 @@ import android.content.SharedPreferences;
 import android.hardware.FMRxAPI.FmReceiver;
 import android.hardware.FMRxAPI.FmReceiver.FmRxScanTime;
 import android.hardware.FMRxAPI.FmReceiver.FmRxSrchMode;
+import android.hardware.FMRxAPI.FmReceiver.FmRxMute;
 import android.hardware.FMRxAPI.FmRxEvCallbacksAdaptor;
 import android.media.AudioManager;
 import android.os.Bundle;
@@ -1179,8 +1180,10 @@ public class FMRadio extends Activity {
 
             if (mMuteMode == true) {
                 mMuteMode = false;
+		mReceiver.FmRxApi_SetMuteMode(FmRxMute.FM_RX_NOMUTE);
             } else {
                 mMuteMode = true;
+		mReceiver.FmRxApi_SetMuteMode(FmRxMute.FM_RX_MUTEBOTH);
             }
             setMuteModeButtonImage(true);
             v.startAnimation(mPresetButtonAnimation);
