@@ -161,6 +161,7 @@ public class FMRadio extends Activity {
     private FmReceiver mReceiver;
     final Handler mHandler = new Handler();
     private StringBuffer mRadioText;
+    private StringBuffer mProgramServices;
 
 
     /** Called when the activity is first created. */
@@ -1618,13 +1619,22 @@ public class FMRadio extends Activity {
                 }
             };
             public void FmRxEvRdsRtInfo(StringBuffer RTData) {
-                Log.d(TAG, "Blah " + RTData);
+                Log.d(TAG, "RT <" + RTData+">");
                 StringBuffer sb = new StringBuffer();
                 sb.append("");
                 mReceiver.FmRxApi_RxGetRTInfo(sb);
                 Log.d(TAG, "" + sb);
                 updateRt(sb);
                 mHandler.post(mUpdateRt);
+            };
+            public void FmRxEvRdsPsInfo(StringBuffer PSData) {
+                Log.d(TAG, "PS <" + PSData + ">");
+                StringBuffer sb = new StringBuffer();
+                sb.append("");
+                mReceiver.FmRxApi_RxGetPSInfo(sb);
+                Log.d(TAG, "[" + sb + "]");
+                updatePs(sb);
+                mHandler.post(mUpdatePs);
             };
         };
         mReceiver = new FmReceiver();
@@ -1637,8 +1647,8 @@ public class FMRadio extends Activity {
             mReceiver.FmApi_Enable(null);
 
             Log.d(TAG, "mAudioManager.setFmRadioOn = true \n" );
-	    // This sets up the FM radio device
-	    mAudioManager.setFmRadioOn(true);
+            // This sets up the FM radio device
+            mAudioManager.setFmRadioOn(true);
             Log.d(TAG, "mAudioManager.setFmRadioOn done \n" );
 
         } else {
@@ -1668,6 +1678,16 @@ public class FMRadio extends Activity {
 
     private void updateRt(StringBuffer sb){
         mRadioText = sb;
+    }
+
+    /* Create runnable for posting */
+    final Runnable mUpdatePs = new Runnable() {
+        public void run() {
+            mProgramServiceTV.setText(mProgramServices);
+        }
+    };
+    private void updatePs(StringBuffer sb){
+        mProgramServices = sb;
     }
 
     private void stepToNext(final double start, final double end, final boolean up){
