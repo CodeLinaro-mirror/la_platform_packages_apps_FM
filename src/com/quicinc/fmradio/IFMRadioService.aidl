@@ -37,5 +37,7 @@ interface IFMRadioService
     boolean isAntennaAvailable();
     boolean isWiredHeadsetAvailable();
     boolean isCallActive();
+    void delayedStop(long nDuration, int nType);
+    void cancelDelayedStop (int nType);
 }
 
