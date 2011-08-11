@@ -42,5 +42,6 @@ interface IFMRadioService
     int getInfDet();
     void delayedStop(long nDuration, int nType);
     void cancelDelayedStop (int nType);
+    void requestFocus();
 }
 
