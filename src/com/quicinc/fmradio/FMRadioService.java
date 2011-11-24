@@ -201,6 +201,14 @@ public class FMRadioService extends Service
           unregisterReceiver(mHeadsetReceiver);
           mHeadsetReceiver = null;
       }
+      if( mSdcardUnmountReceiver != null ) {
+          unregisterReceiver(mSdcardUnmountReceiver);
+          mSdcardUnmountReceiver = null;
+      }
+      if( mMusicCommandListener != null ) {
+          unregisterReceiver(mMusicCommandListener);
+          mMusicCommandListener = null;
+      }
 
       /* Since the service is closing, disable the receiver */
       fmOff();
