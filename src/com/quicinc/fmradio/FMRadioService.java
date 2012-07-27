@@ -1834,6 +1834,8 @@ public class FMRadioService extends Service
        boolean analogmode = isAnalogModeSupported();
        if (false == speakerOn) {
            if (analogmode) {
+                if (isFmRecordingOn())
+                    stopRecording();
                 stopFM();
                AudioSystem.setForceUse(AudioSystem.FOR_MEDIA, AudioSystem.FORCE_NONE);
                if (mMuted) {
