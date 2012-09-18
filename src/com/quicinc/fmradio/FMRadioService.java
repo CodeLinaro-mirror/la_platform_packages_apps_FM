@@ -319,6 +319,8 @@ public class FMRadioService extends Service
                         if (!bA2dpConnected) {
                             Log.d(LOGTAG, "A2DP device is dis-connected!");
                             mA2dpDisconnected = true;
+                        } else {
+                            mA2dpDisconnected = false;
                         }
                         if (isAnalogModeEnabled()) {
                             Log.d(LOGTAG, "FM Audio Path is Analog Mode: FM Over BT not allowed");
