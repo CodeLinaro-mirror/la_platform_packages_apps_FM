@@ -2520,7 +2520,6 @@ public class FMRadioService extends Service
             if(mReceiver != null) {
                clearStationInfo();
             }
-            mFMRxRDSData = null;
             if(mCallbacks != null)
             {
                mCallbacks.onTuneStatusChanged();
@@ -2605,7 +2604,9 @@ public class FMRadioService extends Service
             FmSharedPreferences.setTunedFrequency(frequency);
             //Log.d(LOGTAG, "Call mCallbacks.onSearchComplete");
             /* Since the Tuned Status changed, clear out the RDSData cached */
-            mFMRxRDSData = null;
+            if(mReceiver != null) {
+               clearStationInfo();
+            }
             if(mCallbacks != null)
             {
                mCallbacks.onSearchComplete();
