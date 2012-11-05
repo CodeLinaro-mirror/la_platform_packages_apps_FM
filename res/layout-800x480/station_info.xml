@@ -84,7 +84,6 @@
          android:layout_height="wrap_content"
          android:textSize="16dip"
          android:layout_centerInParent="true"
-         android:layout_below="@id/stereo_text_tv"
          android:text="@string/station_id_string" />
 
     </RelativeLayout>
@@ -150,6 +149,7 @@
        android:layout_alignLeft="@id/second_layout"
        android:layout_alignRight="@id/second_layout"
        android:layout_below="@id/second_layout" >
+
       <TextView android:id="@+id/radio_text_tv"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
@@ -162,6 +162,20 @@
         android:paddingBottom="5dip"
         android:gravity="center"
         android:text="@string/radio_text_string" />
+
+      <TextView android:id="@+id/eradio_text_tv"
+         android:layout_width="fill_parent"
+         android:layout_height="wrap_content"
+         android:textAppearance="?android:attr/textAppearanceMedium"
+         android:textSize="16dip"
+         android:singleLine="true"
+         android:textStyle="bold"
+         android:paddingLeft="2dip"
+         android:paddingRight="2dip"
+         android:paddingBottom="5dip"
+         android:layout_below="@id/radio_text_tv"
+         android:gravity="center_horizontal"
+         android:text="@string/eradio_text_string"/>
    </RelativeLayout>
     <!-- Station Radio Text information display -->
  </RelativeLayout>

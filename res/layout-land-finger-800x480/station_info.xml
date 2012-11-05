@@ -31,9 +31,9 @@
     <RelativeLayout android:id="@+id/stationinfo_layout"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dip"
-        android:layout_marginLeft="5dip"
-        android:layout_marginRight="5dip">
+        android:layout_marginTop="1dip"
+        android:layout_marginLeft="1dip"
+        android:layout_marginRight="1dip">
 
         <RelativeLayout android:id="@+id/top_most"
             android:layout_width="wrap_content"
@@ -82,11 +82,10 @@
                 android:textAppearance="?android:attr/textAppearanceMedium"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_centerHorizontal="true"
+                android:layout_centerInParent="true"
                 android:layout_alignParentTop="true"
                 android:textSize="16dip"
                 android:paddingRight="5dip"
-                android:paddingBottom="2dip"
                 android:paddingLeft="5dip"
                 android:text="@string/station_id_string" />
 
@@ -151,14 +150,28 @@
 
             <!-- Station Radio Text information display -->
             <TextView android:id="@+id/radio_text_tv"
-                android:layout_width="wrap_content"
+                android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:textAppearance="?android:attr/textAppearanceMedium"
                 android:textSize="16dp"
                 android:singleLine="true"
                 android:textStyle="bold"
-                android:layout_centerInParent="true"
+                android:gravity="center_horizontal"
                 android:text="@string/radio_text_string"/>
+
+            <TextView android:id="@+id/eradio_text_tv"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?android:attr/textAppearanceMedium"
+                android:textSize="16dip"
+                android:singleLine="true"
+                android:textStyle="bold"
+                android:paddingLeft="2dip"
+                android:paddingRight="2dip"
+                android:paddingBottom="5dip"
+                android:gravity="center_horizontal"
+                android:layout_below ="@id/radio_text_tv"
+                android:text="@string/eradio_text_string"/>
 
         </RelativeLayout>
     </RelativeLayout>

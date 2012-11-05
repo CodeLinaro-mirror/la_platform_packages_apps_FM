@@ -159,6 +159,18 @@
             android:gravity="center_horizontal"
             android:text="@string/radio_text_string"/>
 
+        <TextView android:id="@+id/eradio_text_tv"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textSize="20dip"
+            android:singleLine="true"
+            android:textStyle="bold"
+            android:paddingLeft="2dip"
+            android:paddingRight="2dip"
+            android:paddingBottom="5dip"
+            android:gravity="center_horizontal"
+            android:text="@string/eradio_text_string"/>
     </LinearLayout>
 
 </merge>
