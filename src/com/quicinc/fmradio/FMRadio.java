@@ -71,6 +71,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.text.TextUtils;
 
+import java.util.*;
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -106,7 +107,8 @@ public class FMRadio extends Activity
    private static final int MENU_SLEEP_CANCEL = Menu.FIRST + 7;
    private static final int MENU_SETTINGS = Menu.FIRST + 8;
    private static final int MENU_SPEAKER = Menu.FIRST + 9;
-   private static final int MENU_STAT_TEST = Menu.FIRST + 10;
+   private static final int MENU_TAGS = Menu.FIRST + 10;
+   private static final int MENU_STAT_TEST = Menu.FIRST + 11;
 
    /* Dialog Identifiers */
    private static final int DIALOG_SEARCH = 1;
@@ -124,7 +126,7 @@ public class FMRadio extends Activity
    private static final int DIALOG_CMD_FAILED = 13;
    private static final int DIALOG_CMD_FAILED_HDMI_ON = 14;
    private static final int DIALOG_CMD_FAILED_CALL_ON = 15;
-
+   private static final int DIALOG_TAGS = 16;
 
    /* Activity Return ResultIdentifiers */
    private static final int ACTIVITY_RESULT_SETTINGS = 1;
@@ -202,6 +204,7 @@ public class FMRadio extends Activity
 
    /* Bottom row in the station info layout */
    private TextView mRadioTextTV;
+   private TextView mERadioTextTV;
 
    /* Sleep and Recording Messages */
    private TextView mSleepMsgTV;
@@ -328,6 +331,7 @@ public class FMRadio extends Activity
       mProgramTypeTV = (TextView) findViewById(R.id.pty_tv);
 
       mRadioTextTV = (TextView) findViewById(R.id.radio_text_tv);
+      mERadioTextTV = (TextView) findViewById(R.id.eradio_text_tv);
       mSleepMsgTV = (TextView) findViewById(R.id.sleep_msg_tv);
       mRecordingMsgTV = (TextView) findViewById(R.id.record_msg_tv);
       /* Disable displaying RSSI */
@@ -584,7 +588,7 @@ public class FMRadio extends Activity
       else {
           item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_off);
       }
-
+      item = menu.add(0, MENU_TAGS, 0, R.string.menu_display_tags);
       return true;
    }
 
@@ -711,7 +715,11 @@ public class FMRadio extends Activity
          /* Call the mm interface to route the wired headset*/
           enableSpeaker();
           return true;
-
+      case MENU_TAGS:
+          Intent launchFMTagsIntent = new Intent().setClass(this,
+                                                            FmTags.class);
+          startActivity(launchFMTagsIntent);
+          return true;
       default:
          break;
       }
@@ -2278,6 +2286,10 @@ public class FMRadio extends Activity
          mRadioTextTV.setVisibility(((bEnable == true) ? View.VISIBLE
                                   : View.INVISIBLE));
       }
+      if(mERadioTextTV != null) {
+         mERadioTextTV.setVisibility(((bEnable == true) ? View.VISIBLE
+                                  : View.INVISIBLE));
+      }
       if (mProgramServiceTV != null) {
          mProgramServiceTV.setVisibility(((bEnable == true) ? View.VISIBLE
                                   : View.INVISIBLE));
@@ -2300,6 +2312,8 @@ public class FMRadio extends Activity
             mRadioTextTV.setText("");
             mRadioTextScroller.mOriginalString = "";
          }
+         if (mERadioTextTV != null)
+             mERadioTextTV.setText("");
          if (mOnOffButton != null) {
             mOnOffButton.setEnabled(false);
          }
@@ -2310,6 +2324,8 @@ public class FMRadio extends Activity
             mRadioTextTV.setText("");
             mRadioTextScroller.mOriginalString = "";
          }
+         if (mERadioTextTV != null)
+             mERadioTextTV.setText("");
          if (mOnOffButton != null) {
             mOnOffButton.setEnabled(true);
          }
@@ -2421,6 +2437,7 @@ public class FMRadio extends Activity
       mStationCallSignTV.setText(mTunedStation.getPIString());
       mProgramTypeTV.setText(mTunedStation.getPtyString());
       mRadioTextTV.setText("");
+      mERadioTextTV.setText("");
       mRadioTextScroller.mOriginalString = "";
       mRadioTextScroller.mStringlength = 0;
       mRadioTextScroller.mIteration = 0;
@@ -2969,6 +2986,7 @@ public class FMRadio extends Activity
       //mTunedStation.setPI(20942);
       mTunedStation.setPty(0);
       mRadioTextTV.setText("");
+      mERadioTextTV.setText("");
       mRadioTextScroller.mOriginalString = "";
       mProgramServiceTV.setText("");
       mRadioTextScroller.stopScroll();
@@ -3142,6 +3160,27 @@ public class FMRadio extends Activity
                   existing old string
                */
                mRadioTextScroller.startScroll();
+            } catch (RemoteException e)
+            {
+               e.printStackTrace();
+            }
+         }
+      }
+   };
+
+   final Runnable mUpdateExtenRadioText = new Runnable() {
+      public void run() {
+         String str = "";
+         if(mService != null && isFmOn())
+         {
+            try
+            {
+               /* Get Extended Radio Text and update the display */
+               str = mService.getExtenRadioText();
+               if (TextUtils.isEmpty(str))
+                   mERadioTextTV.setText("");
+               else
+                   mERadioTextTV.setText(str);
             } catch (RemoteException e)
             {
                e.printStackTrace();
@@ -3488,7 +3527,10 @@ public class FMRadio extends Activity
          Log.d(LOGTAG, "mServiceCallbacks.onRadioTextChanged :");
          mHandler.post(mUpdateRadioText);
       }
-
+      public void onExtenRadioTextChanged()
+      {
+         mHandler.post(mUpdateExtenRadioText);
+      }
       public void onAlternateFrequencyChanged()
       {
          Log.d(LOGTAG, "mServiceCallbacks.onAlternateFrequencyChanged :");
