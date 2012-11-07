@@ -123,7 +123,7 @@ public class PresetList{
 
     public synchronized void removeStation(int index){
        int totalPresets = mPresetList.size();
-       if(index < totalPresets)
+       if((index >= 0) && (index < totalPresets))
        {
           mPresetList.remove(index);
        }
@@ -132,7 +132,7 @@ public class PresetList{
     public synchronized void removeStation(PresetStation station){
        int index = mPresetList.indexOf(station);
        int totalPresets = mPresetList.size();
-       if(index < totalPresets)
+       if((index >= 0) && (index < totalPresets))
        {
           mPresetList.remove(index);
        }
