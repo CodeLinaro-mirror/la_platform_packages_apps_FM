@@ -15,6 +15,7 @@
     <string name="menu_sleep_cancel">Cancel Sleep</string>
     <string name="menu_wired_headset">Wired Headset</string>
     <string name="menu_speaker_on">Enable Speaker</string>
+    <string name="menu_display_tags">Show Tags</string>
     <string name="menu_speaker_off">Disable Speaker</string>
     <string name="menu_scan_start">Scan</string>
     <string name="menu_scan_stop">Stop Searching</string>
@@ -162,6 +163,7 @@
 
     <string name="prog_service_string"></string>
     <string name="radio_text_string">This is the long Radio Text String Message that needs to scroll</string>
+    <string name="eradio_text_string">Extended Radio Text Message</string>
     <string name="pty_string"></string>
     <string name="frequency_string"></string>
     <string name="station_id_string"></string>
@@ -215,5 +217,7 @@
     <string name="set_IntfLowTh">Config Intf Det Low Threshold</string>
     <string name="enter_IntfHighTh">Enter Intf Det High Threshold</string>
     <string name="set_IntfHighTh">Config Intf Det High Threshold</string>
+
+    <string name="rt_plus_tags">Tags</string>
 
 </resources>

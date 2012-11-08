@@ -50,29 +50,4 @@
 
      </RelativeLayout>
 
-     <RelativeLayout android:id="@+id/onoff_wrapper_layout"
-         android:layout_width="fill_parent"
-         android:layout_height="wrap_content"
-         android:layout_below="@id/navigate_wrapper_layout">
-
-         <RelativeLayout
-             android:layout_width="wrap_content"
-             android:layout_height="wrap_content"
-             android:layout_centerInParent="true">
-
-             <ImageButton android:id="@+id/btn_silent"
-                 android:src="@drawable/ic_silent_mode_off"
-                 android:layout_width="wrap_content"
-                 android:layout_height="wrap_content"/>
-
-             <ImageButton android:id="@+id/btn_onoff"
-                 android:layout_width="wrap_content"
-                 android:layout_height="wrap_content"
-                 android:layout_toRightOf="@id/btn_silent"
-                 android:src="@drawable/ic_btn_onoff"/>
-
-         </RelativeLayout>
-
-     </RelativeLayout>
-
 </RelativeLayout>

@@ -1239,7 +1239,10 @@ public class FMStats extends Activity  {
           {
              Log.d(LOGTAG, "mServiceCallbacks.onRadioTextChanged :");
           }
-
+          public void onExtenRadioTextChanged()
+          {
+             Log.d(LOGTAG, "Extended Radio Text changed:");
+          }
           public void onAlternateFrequencyChanged()
           {
              Log.d(LOGTAG, "mServiceCallbacks.onAlternateFrequencyChanged :");
