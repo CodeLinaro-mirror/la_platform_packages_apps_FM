@@ -203,9 +203,17 @@
     <string name="set_rmmsi_delta">Configure RMSSI Delta</string>
     <string name="set_sigth">Configure Signal Th</string>
     <string name="type_rd"></string>
-    <string name="srch_params">Configure RMSSI Delta </string>
+    <string name="srch_params">Configure RMSSI Delta</string>
     <string name="srch_params_1">Configure Signal Th </string>
     <string name="enter_rssi">Enter RMSSI Delta</string>
     <string name="enter_sigth">Enter Signal Th</string>
+    <string name="enter_SinrSmplsCnt">Enter SINR Samples Count</string>
+    <string name="set_SinrSmplsCnt">Configure SINR Samples</string>
+    <string name="enter_SinrTh">Enter SINR Threshold</string>
+    <string name="set_SinrTh">Configure SINR Threshold</string>
+    <string name="enter_IntfLowTh">Enter Intf Det Low Threshold</string>
+    <string name="set_IntfLowTh">Config Intf Det Low Threshold</string>
+    <string name="enter_IntfHighTh">Enter Intf Det High Threshold</string>
+    <string name="set_IntfHighTh">Config Intf Det High Threshold</string>
 
 </resources>
