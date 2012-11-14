@@ -468,7 +468,7 @@ public class FMRadio extends Activity
       super.onResume();
       Log.d(LOGTAG, "FMRadio: onResume");
       mPrefs.Load();
-      PresetStation station = FmSharedPreferences.getStationFromFrequency(FmSharedPreferences.getTunedFrequency());
+      PresetStation station = new PresetStation("", FmSharedPreferences.getTunedFrequency());
       if (station != null)
       {
          mTunedStation.Copy(station);
@@ -3005,7 +3005,7 @@ public class FMRadio extends Activity
    final Runnable mUpdateStationInfo = new Runnable() {
       public void run() {
          cleanupTimeoutHandler();
-         PresetStation station = FmSharedPreferences.getStationFromFrequency(FmSharedPreferences.getTunedFrequency());
+         PresetStation station = new PresetStation("", FmSharedPreferences.getTunedFrequency());
          if (station != null)
          {
             mTunedStation.Copy(station);
