@@ -41,6 +41,12 @@
              android:textStyle="bold"
              android:text="@string/default_record"/>
 
+         <ImageButton android:id="@+id/btn_silent"
+             android:src="@drawable/ic_silent_mode_off"
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+             android:layout_toLeftOf="@id/btn_presets_list"/>
+
          <Button android:id="@+id/btn_presets_list"
              android:text= "@string/default_preset_list_name"
              android:textSize="24dip"
@@ -50,13 +56,18 @@
              android:layout_width="wrap_content"
              android:layout_height="wrap_content" />
 
+         <ImageButton android:id="@+id/btn_onoff"
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
+             android:layout_toRightOf="@id/btn_presets_list"
+             android:src="@drawable/ic_btn_onoff"/>
+
          <TextView android:id="@+id/sleep_msg_tv"
              android:textAppearance="?android:attr/textAppearanceMedium"
              android:layout_width="wrap_content"
              android:layout_height="wrap_content"
              android:layout_alignParentRight="true"
-             android:layout_alignBaseline="@+id/btn_presets_list"
-             android:textSize="28dip"
+             android:textSize="16dip"
              android:textStyle="bold"
              androidtext="@string/default_sleep"/>
 
