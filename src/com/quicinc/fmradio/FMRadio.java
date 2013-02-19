@@ -87,7 +87,7 @@ import com.quicinc.utils.FrequencyPickerDialog;
 import android.content.ServiceConnection;
 import android.media.MediaRecorder;
 
-import android.hardware.fmradio.FmConfig;
+import qcom.fmradio.FmConfig;
 import android.os.ServiceManager;
 
 
