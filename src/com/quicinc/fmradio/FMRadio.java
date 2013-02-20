@@ -3107,10 +3107,10 @@ public class FMRadio extends Activity
          {
             mStereoTV.setText(R.string.audio_type_stereo);
          }
-         //else if(FMRADIO_UI_STATION_AUDIO_MONO == mStereo)
-         //{
-         //   mStereoTV.setText(R.string.audio_type_mono);
-         //}
+         else if(FMRADIO_UI_STATION_AUDIO_MONO == mStereo)
+         {
+            mStereoTV.setText(R.string.audio_type_mono);
+         }
          else
          {
             mStereoTV.setText("");
