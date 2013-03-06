@@ -1,5 +1,8 @@
 /*
- * Copyright (c) 2009-2012, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2009-2013, The Linux Foundation. All rights reserved.
+ *
+ * Not a Contribution. Apache license notifications and license are retained  5
+ * for attribution purposes only.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -8,7 +11,7 @@
  *        * Redistributions in binary form must reproduce the above copyright
  *            notice, this list of conditions and the following disclaimer in the
  *            documentation and/or other materials provided with the distribution.
- *        * Neither the name of The Linux Foundation nor
+ *        * Neither the name of The Linux Foundation, Inc. nor
  *            the names of its contributors may be used to endorse or promote
  *            products derived from this software without specific prior written
  *            permission.
@@ -52,6 +55,7 @@ import android.os.Message;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.SystemProperties;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -69,9 +73,10 @@ import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.telephony.PhoneStateListener;
+import android.telephony.TelephonyManager;
 import android.text.TextUtils;
 
-import java.util.*;
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -81,6 +86,10 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Locale;
 import java.util.ArrayList;
+import java.lang.reflect.Field;
+import com.qrd.plugin.feature_query.FeatureQuery;
+
+
 
 import com.quicinc.utils.FrequencyPicker;
 import com.quicinc.utils.FrequencyPickerDialog;
@@ -90,7 +99,12 @@ import android.media.MediaRecorder;
 import android.hardware.fmradio.FmConfig;
 import android.os.ServiceManager;
 
+import com.quicinc.fmradio.R;
+import com.quicinc.fmradio.HorizontalNumberPicker.OnScrollFinishListener;
+import com.quicinc.fmradio.HorizontalNumberPicker.OnValueChangeListener;
+import com.quicinc.fmradio.HorizontalNumberPicker.Scale;
 
+import android.content.SharedPreferences;
 public class FMRadio extends Activity
 {
    public static final String LOGTAG = "FMRadio";
@@ -107,8 +121,8 @@ public class FMRadio extends Activity
    private static final int MENU_SLEEP_CANCEL = Menu.FIRST + 7;
    private static final int MENU_SETTINGS = Menu.FIRST + 8;
    private static final int MENU_SPEAKER = Menu.FIRST + 9;
-   private static final int MENU_TAGS = Menu.FIRST + 10;
-   private static final int MENU_STAT_TEST = Menu.FIRST + 11;
+   private static final int MENU_STAT_TEST = Menu.FIRST + 10;
+   private static final int MENU_STATION_LIST = Menu.FIRST + 11;
 
    /* Dialog Identifiers */
    private static final int DIALOG_SEARCH = 1;
@@ -126,13 +140,16 @@ public class FMRadio extends Activity
    private static final int DIALOG_CMD_FAILED = 13;
    private static final int DIALOG_CMD_FAILED_HDMI_ON = 14;
    private static final int DIALOG_CMD_FAILED_CALL_ON = 15;
-   private static final int DIALOG_TAGS = 16;
+   
+   /*add one Dialog Identifier to support renaming favorite station in the CMCC test.*/
+   private static final int DIALOG_PRESET_RENAME_CMCC = 16;
+
 
    /* Activity Return ResultIdentifiers */
    private static final int ACTIVITY_RESULT_SETTINGS = 1;
 
    /* Activity Return ResultIdentifiers */
-   private static final int MAX_PRESETS_PER_PAGE = 5;
+   private static final int MAX_PRESETS_PER_PAGE = 7;
 
 
    /* Station's Audio is Stereo */
@@ -177,16 +194,25 @@ public class FMRadio extends Activity
    private static final int PRESETS_OPTIONS_DELETE = 3;
    private static final int PRESETS_OPTIONS_SEARCHPI = 4;
 
+   private static final boolean FEATURE_CMCC = FeatureQuery.FEATURE_FM_CMCC;
+
+   public static final String SCAN_STATION_PREFS_NAME = "scan_station_list";
+   public static final String NUM_OF_STATIONS= "number_of_stations";
+   public static final String STATION_NAME = "name_of_station";
+   public static final String STATION_FREQUENCY = "frequency_of_station";
+
    private static IFMRadioService mService = null;
    private static FmSharedPreferences mPrefs;
+   private int mPresetFrequency;
 
    /* Button Resources */
-   private ImageButton mOnOffButton;
+   private ImageView mOnOffButton;
    private ImageButton mMuteButton;
+   private ImageView mSpeakerButton;
    /* Button to navigate Preset pages */
    private ImageButton mPresetPageButton;
    /* 6 Preset Buttons */
-   private Button[] mPresetButtons = { null, null, null, null, null};
+   private Button[] mPresetButtons = { null, null, null, null, null, null, null };
    private Button mPresetListButton;
    // private ImageButton mSearchButton;
    private ImageView mForwardButton;
@@ -204,7 +230,6 @@ public class FMRadio extends Activity
 
    /* Bottom row in the station info layout */
    private TextView mRadioTextTV;
-   private TextView mERadioTextTV;
 
    /* Sleep and Recording Messages */
    private TextView mSleepMsgTV;
@@ -212,7 +237,7 @@ public class FMRadio extends Activity
 
    private double mOutputFreq;
    private int mPresetPageNumber = 0;
-   private int mStereo = -1;
+   private static int mStereo = -1;
 
    // default audio device - speaker
    private static int mAudioRoute = FMRadioService.RADIO_AUDIO_DEVICE_WIRED_HEADSET;
@@ -243,8 +268,45 @@ public class FMRadio extends Activity
    /* Command that failed (Sycnhronous or Asynchronous) */
    private static int mCommandFailed = 0;
 
-   private LoadedDataAndState SavedDataAndState = null;
+   private  HorizontalNumberPicker mPicker;
+   private int mFrequency;
 
+   /** Index of arrays.xml key word "search_category_rbds_entries or search_category_rds_entries resources*/
+   private int mItemsIndex = -1;
+   private static int mDisplayWidth;
+   private static final int TEXTSIZE_PARAMETER_FOR_NUMBER_PICKER = 15;
+   //whether is the first headset plug event
+   private boolean isFirst = true;
+   public static final int ACTION_HEADSET_PLUG_HEADSET_PLUG_EXTRA_STATE_VALUE_IN = 1;
+   public static final int ACTION_HEADSET_PLUG_HEADSET_PLUG_EXTRA_STATE_VALUE_OUT = 0;
+   public static final String ACTION_HEADSET_PLUG_EXTRA_STATE_NAME = "state";
+   public static final String ACTION_EXIT_FM = "com.quicinc.fmradio.exit";
+   public static boolean mUpdatePickerValue = false;
+   private static final int FREQUENCY_STEP_SMALL = 50;
+   private static final int FREQUENCY_STEP_MEDIUM = 100;
+   private static final int FREQUENCY_STEP_LARGE = 200;
+   private  boolean mStartInCall = false;
+   private TelephonyManager mTmgr;
+   private LoadedDataAndState SavedDataAndState = null;
+   private boolean mStartInAirplane = false;
+   private  BroadcastReceiver mReceiver =  new BroadcastReceiver(){
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String action = intent.getAction();
+        if (action.equals(Intent.ACTION_HEADSET_PLUG)) {
+            //ignore the first headset event when start up
+            if(isFirst){
+                isFirst = false;
+                return;
+            }
+            if(isHeadsetPlugOut(intent)){
+                finish();
+            }
+        }else if(isFmOff(intent)){
+                finish();
+        }
+    }
+   };
    /** Called when the activity is first created. */
    @Override
    public void onCreate(Bundle savedInstanceState) {
@@ -256,19 +318,33 @@ public class FMRadio extends Activity
 
       Log.d(LOGTAG, "onCreate - Height : "+ getWindowManager().getDefaultDisplay().getHeight()
             + " - Width  : "+ getWindowManager().getDefaultDisplay().getWidth());
-
+      mDisplayWidth = getWindowManager().getDefaultDisplay().getWidth();
+      DisplayMetrics outMetrics = new DisplayMetrics();
+      getWindowManager().getDefaultDisplay().getMetrics(outMetrics );
       setContentView(R.layout.fmradio);
       SavedDataAndState = (LoadedDataAndState)getLastNonConfigurationInstance();
+      mPicker = (HorizontalNumberPicker)findViewById(R.id.fm_picker);
+      if(mPicker !=null){
+          mPicker.setTextSize(mDisplayWidth/TEXTSIZE_PARAMETER_FOR_NUMBER_PICKER);
+          mPicker.setDensity(outMetrics.densityDpi);
+          mPicker.setOnValueChangedListener(new OnValueChangeListener(){
+            @Override
+            public void onValueChange(HorizontalNumberPicker picker,
+                    int oldVal, int newVal) {
+                // TODO Auto-generated method stub
+                valueToFrequency(newVal);
+                mHandler.post(mRadioChangeFrequency);
+            }
+        });
+      }
       mAnimation = AnimationUtils.loadAnimation(this,
                                                 R.anim.preset_select);
-
-      mMuteButton = (ImageButton) findViewById(R.id.btn_silent);
-      if (mMuteButton != null)
-      {
-         mMuteButton.setOnClickListener(mMuteModeClickListener);
+      mSpeakerButton = (ImageView)findViewById(R.id.btn_speaker_earphone);
+      if(mSpeakerButton != null){
+          mSpeakerButton.setOnClickListener(mSpeakerClickListener); 
       }
 
-      mOnOffButton = (ImageButton) findViewById(R.id.btn_onoff);
+      mOnOffButton = (ImageView) findViewById(R.id.btn_onoff);
       if (mOnOffButton != null)
       {
          mOnOffButton.setOnClickListener(mTurnOnOffClickListener);
@@ -288,26 +364,14 @@ public class FMRadio extends Activity
          mBackButton.setOnLongClickListener(mBackLongClickListener);
       }
 
-      mPresetPageButton = (ImageButton) findViewById(R.id.btn_preset_page);
-      if (mPresetPageButton != null)
-      {
-         mPresetPageButton.setOnClickListener(mPresetsPageClickListener);
-      }
-
-      mPresetListButton = (Button) findViewById(R.id.btn_presets_list);
-      if (mPresetListButton != null)
-      {
-         mPresetListButton.setOnClickListener(mPresetListClickListener);
-         mPresetListButton
-          .setOnLongClickListener(mPresetListButtonOnLongClickListener);
-      }
-
-      /* 6 Preset Buttons */
+//      /* 6 Preset Buttons */
       mPresetButtons[0] = (Button) findViewById(R.id.presets_button_1);
       mPresetButtons[1] = (Button) findViewById(R.id.presets_button_2);
       mPresetButtons[2] = (Button) findViewById(R.id.presets_button_3);
       mPresetButtons[3] = (Button) findViewById(R.id.presets_button_4);
       mPresetButtons[4] = (Button) findViewById(R.id.presets_button_5);
+      mPresetButtons[5] = (Button) findViewById(R.id.presets_button_6);
+      mPresetButtons[6] = (Button) findViewById(R.id.presets_button_7);
       for (int nButton = 0; nButton < MAX_PRESETS_PER_PAGE; nButton++)
       {
          if (mPresetButtons[nButton] != null)
@@ -320,10 +384,7 @@ public class FMRadio extends Activity
       }
 
       mTuneStationFrequencyTV = (TextView) findViewById(R.id.prog_frequency_tv);
-      if (mTuneStationFrequencyTV != null)
-      {
-         mTuneStationFrequencyTV.setOnLongClickListener(mFrequencyViewClickListener);
-      }
+
       mProgramServiceTV = (TextView) findViewById(R.id.prog_service_tv);
       mStereoTV = (TextView) findViewById(R.id.stereo_text_tv);
 
@@ -331,7 +392,6 @@ public class FMRadio extends Activity
       mProgramTypeTV = (TextView) findViewById(R.id.pty_tv);
 
       mRadioTextTV = (TextView) findViewById(R.id.radio_text_tv);
-      mERadioTextTV = (TextView) findViewById(R.id.eradio_text_tv);
       mSleepMsgTV = (TextView) findViewById(R.id.sleep_msg_tv);
       mRecordingMsgTV = (TextView) findViewById(R.id.record_msg_tv);
       /* Disable displaying RSSI */
@@ -346,21 +406,69 @@ public class FMRadio extends Activity
          mRadioTextScroller = new ScrollerText(mRadioTextTV);
       }
 
-      enableRadioOnOffUI(false);
-      //HDMI and FM concurrecny is not supported.
-      if (isHdmiOn())
-      {
-         showDialog(DIALOG_CMD_FAILED_HDMI_ON);
-      }
-      else {
-         if (false == bindToService(this, osc))
-         {
-            Log.d(LOGTAG, "onCreate: Failed to Start Service");
-         } else
-         {
-            Log.d(LOGTAG, "onCreate: Start Service completed successfully");
-         }
-      }
+      checkCallStatus();
+
+        //can not start up fm in airplane mode.
+       /* if(isAirplaneModeOn()){
+            Toast.makeText(FMRadio.this, R.string.cannot_startup_during_airplane,
+                    Toast.LENGTH_SHORT).show();
+            finish();
+            mStartInAirplane = true;
+        }else{
+            mStartInAirplane = false;
+        }*/
+        if (!mStartInCall && !mStartInAirplane) {
+            // enableRadioOnOffUI(false);
+            // HDMI and FM concurrecny is not supported.
+            if (isHdmiOn()) {
+                showDialog(DIALOG_CMD_FAILED_HDMI_ON);
+            } else {
+
+                if (false == bindToService(this, osc)) {
+                    Log.d(LOGTAG, "onCreate: Failed to Start Service");
+                } else {
+                    Log.d(LOGTAG,
+                            "onCreate: Start Service completed successfully");
+                }
+            }
+        }
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_HEADSET_PLUG);
+        filter.addAction(ACTION_EXIT_FM);
+        registerReceiver(mReceiver, filter);
+   }
+
+   /**
+    * set frequencies valaues
+    */
+   protected void setDisplayvalue(){
+       int max = mPrefs.getUpperLimit();
+       int min = mPrefs.getLowerLimit();
+       int step = mPrefs.getFrequencyStepSize();
+       switch(step){
+       case FREQUENCY_STEP_SMALL:
+           mPicker.setScale(Scale.SCALE_SMALL);
+           break;
+       case FREQUENCY_STEP_MEDIUM:
+           mPicker.setScale(Scale.SCALE_MEDIUM);
+           break;
+       case FREQUENCY_STEP_LARGE:
+           mPicker.setScale(Scale.SCALE_LARGE);
+       }
+
+       int channels = (int)((max - min)/step);
+       String [] displayValues = new String[channels+1];
+       for(int i=0; i < displayValues.length;i++){
+           displayValues[i] = String.valueOf((min+i*step)/1000.0f);
+       }
+       mPicker.setDisplayedValues(displayValues,true);
+       mPicker.setWrapSelectorWheel(true);
+//       mPicker.setValue(0);
+       mPicker.invalidate();
+   }
+   protected int valueToFrequency(int value){
+       mFrequency = mPrefs.getLowerLimit() + value*mPrefs.getFrequencyStepSize();
+       return mFrequency;
    }
 
    @Override
@@ -420,6 +528,9 @@ public class FMRadio extends Activity
    public void onStart() {
       super.onStart();
       Log.d(LOGTAG, "FMRadio: onStart");
+
+      checkCallStatus();
+
       try
       {
          if(mService != null)
@@ -430,17 +541,6 @@ public class FMRadio extends Activity
       catch (RemoteException e)
       {
          e.printStackTrace();
-      }
-      if(isSleepTimerActive()) {
-          Log.d(LOGTAG,"isSleepTimerActive is true");
-          try {
-            if (null != mService) {
-                mService.cancelDelayedStop(FMRadioService.STOP_SERVICE);
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        initiateSleepThread();
       }
       if(isRecordTimerActive()) {
           Log.d(LOGTAG,"isRecordTimerActive is true");
@@ -465,20 +565,49 @@ public class FMRadio extends Activity
       mRadioTextScroller.stopScroll();
       FmSharedPreferences.setTunedFrequency(mTunedStation.getFrequency());
       mPrefs.Save();
+      if (mPresetButtonStation != null) {
+          removeDialog(DIALOG_PRESET_OPTIONS);
+          if (FEATURE_CMCC) {
+             removeDialog(DIALOG_PRESET_RENAME);
+          }else {
+             removeDialog(DIALOG_PRESET_RENAME_CMCC);
+          }
+
+          mPresetButtonStation = null;
+      }
    }
+
+
+    //Check the call status and finish FM activity when call is not in idle.
+    private void checkCallStatus() {
+        mTmgr = (TelephonyManager)getSystemService(Context.TELEPHONY_SERVICE);
+        if (null != mTmgr && mTmgr.getCallState() != TelephonyManager.CALL_STATE_IDLE) {
+            Toast.makeText(FMRadio.this, R.string.cannot_startup_during_call,
+                    Toast.LENGTH_SHORT).show();
+            mStartInCall = true;
+            finish();
+        } else {
+            mStartInCall = false;
+        }
+    }
 
    @Override
    public void onResume() {
       super.onResume();
-      Log.d(LOGTAG, "FMRadio: onResume");
+
+      if(mPicker !=null){
+          setDisplayvalue();
+      }
       mPrefs.Load();
-      PresetStation station = new PresetStation("", FmSharedPreferences.getTunedFrequency());
-      if (station != null) {
-          mTunedStation.Copy(station);
+      PresetStation station = FmSharedPreferences.getStationFromFrequency(FmSharedPreferences.getTunedFrequency());
+      if (station != null)
+      {
+         mTunedStation.Copy(station);
       }
       mHandler.post(mUpdateProgramService);
       mHandler.post(mUpdateRadioText);
       mHandler.post(mOnStereo);
+      mUpdatePickerValue = true;
       updateStationInfoToUI();
       enableRadioOnOffUI();
    }
@@ -518,6 +647,7 @@ public class FMRadio extends Activity
       unbindFromService(this);
       mService = null;
       Log.d(LOGTAG, "onDestroy: unbindFromService completed");
+      unregisterReceiver(mReceiver);
       super.onDestroy();
    }
 
@@ -582,19 +712,14 @@ public class FMRadio extends Activity
           item = menu.add(0, MENU_STAT_TEST, 0,R.string.menu_stats).setIcon(
                                                                             android.R.drawable.ic_menu_info_details);
       }
-      if (!mSpeakerPhoneOn) {
-          item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_on);
-      }
-      else {
-          item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_off);
-      }
-      item = menu.add(0, MENU_TAGS, 0, R.string.menu_display_tags);
+
+      menu.add(0, MENU_STATION_LIST, 0, R.string.menu_all_channels);
+
       return true;
    }
 
    @Override
    public boolean onPrepareOptionsMenu(Menu menu) {
-
       super.onPrepareOptionsMenu(menu);
 
       MenuItem item;
@@ -639,31 +764,6 @@ public class FMRadio extends Activity
       if (item != null)
       {
          item.setVisible(sleepActive && radioOn);
-      }
-
-      if (radioOn)
-      {
-          if (menu.findItem(MENU_SPEAKER) == null)
-          {
-              if (!mSpeakerPhoneOn) {
-                  item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_on);
-              }
-              else {
-                  item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_off);
-              }
-          }
-          else {
-              menu.removeItem(MENU_SPEAKER);
-              if (!mSpeakerPhoneOn) {
-                  item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_on);
-              }
-              else {
-                  item = menu.add(0, MENU_SPEAKER, 0, R.string.menu_speaker_off);
-              }
-          }
-      } else
-      {
-         menu.removeItem(MENU_SPEAKER);
       }
       return true;
    }
@@ -710,16 +810,12 @@ public class FMRadio extends Activity
          DebugToasts("Sleep Cancelled", Toast.LENGTH_SHORT);
          endSleepTimer();
          return true;
+      case MENU_STATION_LIST:
+          Intent stationListIntent = new Intent().setClass(this,
+                  StationListActivity.class);
+          startActivity(stationListIntent);
+          return true;
 
-      case MENU_SPEAKER:
-         /* Call the mm interface to route the wired headset*/
-          enableSpeaker();
-          return true;
-      case MENU_TAGS:
-          Intent launchFMTagsIntent = new Intent().setClass(this,
-                                                            FmTags.class);
-          startActivity(launchFMTagsIntent);
-          return true;
       default:
          break;
       }
@@ -744,12 +840,18 @@ public class FMRadio extends Activity
           {
            try {
                if(bSpeakerPhoneOn){  // as Speaker is already on turn it off.
+                   stopRecording();
                    mService.enableSpeaker(false);
+                   mSpeakerButton.setImageResource(R.drawable.btn_earphone);
                    Log.d(LOGTAG, "Speaker phone is  turned off");
                }else{ // as Speaker is off turn it on.
                    mService.enableSpeaker(true);
+                   mSpeakerButton.setImageResource(R.drawable.btn_speaker);
                    Log.d(LOGTAG, "Speaker phone is turned on");
                }
+               //after android 3.0 , onPrepareOptionMenu  will be first called since activity started,
+               //we need refresh menu here.
+               invalidateOptionsMenu();
            } catch (RemoteException e)
            {
                 e.printStackTrace();
@@ -807,6 +909,22 @@ public class FMRadio extends Activity
       mRecordingMsgTV.setVisibility(vis);
    }
 
+   public static boolean isHeadsetPlugOut(Intent intent){
+       if(null == intent || !Intent.ACTION_HEADSET_PLUG.equals(intent.getAction())){
+           return false;
+       }
+       if (intent.getIntExtra(ACTION_HEADSET_PLUG_EXTRA_STATE_NAME,
+               ACTION_HEADSET_PLUG_HEADSET_PLUG_EXTRA_STATE_VALUE_OUT) != ACTION_HEADSET_PLUG_HEADSET_PLUG_EXTRA_STATE_VALUE_OUT) {
+           return false;
+       }
+       return true;
+   }
+   public static boolean isFmOff(Intent intent){
+       if(null == intent || !ACTION_EXIT_FM.equals(intent.getAction())){
+           return false;
+       }
+       return true;
+   }
    /* Recorder Thread processing */
    private Runnable doRecordProcessing = new Runnable() {
       public void run() {
@@ -943,10 +1061,6 @@ public class FMRadio extends Activity
       case DIALOG_SLEEP: {
             return createSleepDlg(id, dlgBuilder);
          }
-      case DIALOG_PICK_FREQUENCY: {
-            FmConfig fmConfig = FmSharedPreferences.getFMConfiguration();
-            return new FrequencyPickerDialog(this, fmConfig, mTunedStation.getFrequency(), mFrequencyChangeListener);
-         }
       case DIALOG_PROGRESS_PROGRESS: {
          return createProgressDialog(id);
         }
@@ -955,6 +1069,11 @@ public class FMRadio extends Activity
        }
       case DIALOG_PRESET_RENAME: {
          return createPresetRenameDlg(id, dlgBuilder);
+       }
+      
+      //add  another dialog to support renaming favorite station in the CMCC test
+      case DIALOG_PRESET_RENAME_CMCC: {
+         return createCmccPresetRenameDlg(id, dlgBuilder);
        }
       case DIALOG_CMD_TIMEOUT:{
          return createCmdTimeoutDlg(id, dlgBuilder);
@@ -1047,6 +1166,21 @@ public class FMRadio extends Activity
             }
             break;
          }
+      
+      //add  another dialog to support renaming favorite station in the CMCC test
+      case DIALOG_PRESET_RENAME_CMCC:
+         {
+            EditText et_name = (EditText) dialog.findViewById(R.id.fm_name);
+			EditText et_freq = (EditText) dialog.findViewById(R.id.fm_freq);
+			   
+			if ((et_name != null) && (mPresetButtonStation != null)) {
+			   et_name.setText(mPresetButtonStation.getName());
+			}
+			if ((et_freq != null) && (mPresetButtonStation != null)) {
+               et_freq.setText(String.valueOf(mPresetButtonStation.getFrequency()));  
+			}
+            break;
+         }
       case DIALOG_PRESET_OPTIONS: {
          AlertDialog alertDlg = ((AlertDialog) dialog);
          if ((alertDlg != null) && (mPresetButtonStation != null))
@@ -1080,6 +1214,7 @@ public class FMRadio extends Activity
                   {
                      RestoreDefaults();
                      enableRadioOnOffUI();
+                     tuneRadio(FmSharedPreferences.DEFAULT_NO_FREQUENCY);
                   }
                }
             }
@@ -1160,6 +1295,8 @@ public class FMRadio extends Activity
              String[] items;
              String[] values;
 
+             // get current index of itmes
+             mItemsIndex = item ;
              /* Pick RBDS or RDS */
              if(FmSharedPreferences.isRBDSStd())
              {
@@ -1182,6 +1319,11 @@ public class FMRadio extends Activity
                                 +" ("+values[item]+")",
                                 Toast.LENGTH_SHORT);
                     int pty = Integer.parseInt(values[item]);
+                    SharedPreferences sp = getSharedPreferences(SCAN_STATION_PREFS_NAME,0);
+                    SharedPreferences.Editor editor = sp.edit();
+                    editor.clear();
+                    editor.commit();
+                    tuneRadio(mPrefs.getLowerLimit());
                     initiateSearch(pty);
                  }
               }
@@ -1237,18 +1379,26 @@ public class FMRadio extends Activity
                    case PRESETS_OPTIONS_REPLACE:
                       {
                          // Replace preset Station with currently tuned station
-                         Log.d(LOGTAG, "station - " + mPresetButtonStation.getName() + " ("
-                               + mPresetButtonStation.getFrequency() + ")");
-                         mPresetButtonStation.Copy(mTunedStation);
-                         mPresetButtonStation = null;
-                         setupPresetLayout();
-                         mPrefs.Save();
+//                         Log.d(LOGTAG, "station - " + mPresetButtonStation.getName() + " ("
+//                               + mPresetButtonStation.getFrequency() + ")");
+                         if(!stationExists(mTunedStation)){
+                             mPresetButtonStation.Copy(mTunedStation);
+                             mPresetButtonStation = null;
+                             setupPresetLayout();
+                             mPrefs.Save();
+                         }
+
                          break;
                       }
                    case PRESETS_OPTIONS_RENAME:
                       {
                          // Rename
-                         showDialog(DIALOG_PRESET_RENAME);
+                         if (FEATURE_CMCC) {
+                            showDialog(DIALOG_PRESET_RENAME_CMCC);
+                         }
+                         else {
+                            showDialog(DIALOG_PRESET_RENAME);
+                         }
                          break;
                       }
                    case PRESETS_OPTIONS_DELETE:
@@ -1256,6 +1406,10 @@ public class FMRadio extends Activity
                          // Delete
                          int curListIndex = FmSharedPreferences.getCurrentListIndex();
                          FmSharedPreferences.removeStation(curListIndex, mPresetButtonStation);
+                         if (mPresetButtonStation.getFrequency() == mTunedStation.getFrequency()) {
+                             // Restore current tuned station's name as its frequency
+                             mTunedStation.setName("");
+                         }
                          mPresetButtonStation = null;
                          setupPresetLayout();
                          mPrefs.Save();
@@ -1309,6 +1463,19 @@ public class FMRadio extends Activity
       return dlgBuilder.create();
    }
 
+   private String getIndexItem(int id, int itemIndex) {
+      String[] items = getResources().getStringArray(id);
+      if (null == items && 0 >= items.length) {
+          return null;
+      }
+
+      if (items.length > itemIndex && -1 < itemIndex) {
+          return items[itemIndex];
+      }
+
+      return null;
+   }
+
 
    private Dialog createProgressDialog(int id) {
       String msgStr="";
@@ -1323,8 +1490,13 @@ public class FMRadio extends Activity
       }
       else if(isScanActive())
       {
-         String ptyStr = PresetStation.parsePTY(mScanPty);
-         if (!TextUtils.isEmpty(ptyStr))
+         // At present String ptyStr only English,so change to include Chinese
+         String ptyStr = null;
+         // Pick RBDS or RDS
+         int resID = FmSharedPreferences.isRBDSStd() ? R.array.search_category_rbds_entries : R.array.search_category_rds_entries;
+         ptyStr = getIndexItem(resID, mItemsIndex);
+
+         if (null != ptyStr && !TextUtils.isEmpty(ptyStr))
          {
             msgStr = getString(R.string.msg_scanning_pty, ptyStr);
          }
@@ -1349,6 +1521,7 @@ public class FMRadio extends Activity
             mProgressDialog.setMessage(msgStr);
             mProgressDialog.setIcon(R.drawable.ic_launcher_fmradio);
             mProgressDialog.setProgressStyle(ProgressDialog.STYLE_SPINNER);
+            mProgressDialog.setCanceledOnTouchOutside(false);
             mProgressDialog.setButton(DialogInterface.BUTTON_POSITIVE,
                                    getText(R.string.button_text_stop),
                new DialogInterface.OnClickListener() {
@@ -1549,6 +1722,84 @@ public class FMRadio extends Activity
       return dlgBuilder.create();
    }
 
+
+   /*add  another dialog to support renaming favorite station in the CMCC test*/
+   private Dialog createCmccPresetRenameDlg(int id, AlertDialog.Builder dlgBuilder) {
+      if(mPresetButtonStation == null)
+      {
+         return null;
+      }
+      LayoutInflater factory = LayoutInflater.from(this);
+      final View textEntryView = factory.inflate(
+                                                R.layout.dlg_rename, null);
+      dlgBuilder.setTitle(R.string.dialog_preset_rename_title);
+      dlgBuilder.setView(textEntryView);
+      dlgBuilder.setPositiveButton(R.string.alert_dialog_ok,
+                                   new DialogInterface.OnClickListener() {
+                                      public void onClick(DialogInterface dialog, int whichButton) {
+                                         //int curList = FmSharedPreferences.getCurrentListIndex();
+
+                                         EditText mName = (EditText) textEntryView
+										 .findViewById(R.id.fm_name);
+										 EditText mFreq = (EditText) textEntryView
+										 .findViewById(R.id.fm_freq);
+										 CharSequence newName = null;
+                                         if (mName != null) {
+                                            newName = mName.getEditableText();
+                                         }
+										 String nName = String.valueOf(newName);
+                                         
+                                         CharSequence newFreq = null;
+                                         if (mFreq != null) {
+                                            newFreq = mFreq.getEditableText();
+                                         }
+                                         String strFreq = String.valueOf(newFreq);
+                               
+                                         if (TextUtils.isEmpty(nName)|| TextUtils.isEmpty(nName.trim())) {
+                                            
+                                            Toast.makeText(FMRadio.this,R.string.station_name_empty,Toast.LENGTH_SHORT).show();
+                                            holdDialog(dialog, false);
+                                            return;
+                                         }
+                                         if (TextUtils.isEmpty(strFreq)){
+                                            
+                                            Toast.makeText(FMRadio.this,R.string.station_freq_empty,Toast.LENGTH_SHORT).show();
+                                            holdDialog(dialog, false);
+                                            return;
+                                         }
+											
+                                         int intFreq = Integer.valueOf(strFreq);
+                                         if (intFreq < FmSharedPreferences.getLowerLimit() || intFreq > FmSharedPreferences.getUpperLimit()) {
+                                            Log.d(LOGTAG,"the freq is out of limit");
+                                            CharSequence outOfFreqLimit = getString(R.string.out_of_control_from, " "+FmSharedPreferences.getLowerLimit())
+                                                                      +""
+                                                                      +getString(R.string.out_of_control_to, " "+FmSharedPreferences.getUpperLimit());
+                                            Toast.makeText(FMRadio.this,outOfFreqLimit,Toast.LENGTH_SHORT).show();
+                                            holdDialog(dialog, false);
+                                            return;
+                                         }
+
+                                         if (mPresetButtonStation == null) {
+                                            mPresetButtonStation = FmSharedPreferences.getStationFromFrequency(mPresetFrequency);
+                                         }
+                                         mPresetButtonStation.setName(nName);
+                                         mPresetButtonStation.setFrequency(Integer.valueOf(strFreq));
+                                         mPresetButtonStation=null;
+                                         setupPresetLayout();
+                                         mPrefs.Save();
+                                         holdDialog(dialog, true);
+                                         removeDialog(DIALOG_PRESET_RENAME_CMCC);
+                                      }
+                                   });
+      dlgBuilder.setNegativeButton(R.string.alert_dialog_cancel,
+                                   new DialogInterface.OnClickListener() {
+                                      public void onClick(DialogInterface dialog, int whichButton) {
+                                         holdDialog(dialog, true);
+                                         removeDialog(DIALOG_PRESET_RENAME_CMCC);
+                                      }
+                                   });
+      return(dlgBuilder.create());
+   }
    private Dialog createPresetRenameDlg(int id, AlertDialog.Builder dlgBuilder) {
       if(mPresetButtonStation == null)
       {
@@ -1571,6 +1822,9 @@ public class FMRadio extends Activity
                                             newName = mTV.getEditableText();
                                          }
                                          String nName = String.valueOf(newName);
+                                         if (mPresetButtonStation == null) {
+                                            mPresetButtonStation = FmSharedPreferences.getStationFromFrequency(mPresetFrequency);
+                                         }
                                          mPresetButtonStation.setName(nName);
                                          mPresetButtonStation=null;
                                          setupPresetLayout();
@@ -1760,6 +2014,21 @@ public class FMRadio extends Activity
 
        return(dlgBuilder.create());
     }
+
+   /*add  one dialog to support renaming favorite station in the CMCC test*/
+   private void holdDialog(DialogInterface dialog, boolean flag) {
+      try {
+        
+			Field field = dialog.getClass().getSuperclass()
+					.getDeclaredField("mShowing");
+			field.setAccessible(true);
+			field.set(dialog, flag);
+	  } catch (Exception e) {
+			e.printStackTrace();
+	  }
+		
+	}
+   
    private void RestoreDefaults() {
       FmSharedPreferences.SetDefaults();
       mPrefs.Save();
@@ -1775,18 +2044,20 @@ public class FMRadio extends Activity
    private View.OnClickListener mForwardClickListener
    = new View.OnClickListener() {
       public void onClick(View v) {
-         int frequency = FmSharedPreferences.getNextTuneFrequency();
-         Log.d(LOGTAG, "Tune Up: to " + frequency);
-         tuneRadio(frequency);
+//         int frequency = FmSharedPreferences.getNextTuneFrequency();
+//         Log.d(LOGTAG, "Tune Up: to " + frequency);
+//         tuneRadio(frequency);
+          SeekNextStation();
       }
    };
 
    private View.OnClickListener mBackClickListener
    = new View.OnClickListener() {
       public void onClick(View v) {
-         int frequency = FmSharedPreferences.getPrevTuneFrequency();
-         Log.d(LOGTAG, "Tune Down: to " + frequency);
-         tuneRadio(frequency);
+//         int frequency = FmSharedPreferences.getPrevTuneFrequency();
+//         Log.d(LOGTAG, "Tune Down: to " + frequency);
+//         tuneRadio(frequency);
+          SeekPreviousStation();
       }
    };
 
@@ -1837,7 +2108,9 @@ public class FMRadio extends Activity
                   + station.getFrequency() + ")");
             //mTunedStation.Copy(station);
             tuneRadio(station.getFrequency());
-            view.startAnimation(mAnimation);
+//            view.startAnimation(mAnimation);
+         }else{
+             addToPresets();
          }
       }
    };
@@ -1848,23 +2121,26 @@ public class FMRadio extends Activity
          mPresetButtonStation = station;
          if (station != null)
          {
+            mPresetFrequency = station.getFrequency();
             showDialog(DIALOG_PRESET_OPTIONS);
          } else
          {
-            addToPresets();
-            view.startAnimation(mAnimation);
+              //addToPresets();
+//            view.startAnimation(mAnimation);
          }
          return true;
       }
    };
 
-   final FrequencyPickerDialog.OnFrequencySetListener mFrequencyChangeListener
-   = new FrequencyPickerDialog.OnFrequencySetListener() {
-      public void onFrequencySet(FrequencyPicker view, int frequency) {
-         Log.d(LOGTAG, "mFrequencyChangeListener: onFrequencyChanged to : "+frequency);
-         tuneRadio(frequency);
-      }
-   };
+
+    private View.OnClickListener mSpeakerClickListener = new View.OnClickListener() {
+
+        @Override
+        public void onClick(View v) {
+            // TODO Auto-generated method stub
+            enableSpeaker();
+        }
+    };
 
    private View.OnClickListener mMuteModeClickListener
    = new View.OnClickListener() {
@@ -1946,11 +2222,11 @@ public class FMRadio extends Activity
    private void setTurnOnOffButtonImage() {
       if (isFmOn() == true)
       {
-         mOnOffButton.setImageResource(R.drawable.ic_btn_onoff);
+          mOnOffButton.setEnabled(true);
       } else
       {
          /* Find a icon to indicate off */
-         mOnOffButton.setImageResource(R.drawable.ic_btn_onoff);
+          mOnOffButton.setEnabled(false);
       }
    }
 
@@ -2000,8 +2276,10 @@ public class FMRadio extends Activity
                        Log.e(LOGTAG, " mService.fmOn failed");
                        mCommandFailed = CMD_FMON;
                        if( isCallActive() ) {
-                          enableRadioOnOffUI();
-                          showDialog(DIALOG_CMD_FAILED_CALL_ON);
+                          //enableRadioOnOffUI();
+                          //showDialog(DIALOG_CMD_FAILED_CALL_ON);
+//                          Toast.makeText(this, R.string.fm_cmd_failed_call_on, Toast.LENGTH_SHORT).show();
+//                          finish();
                        } else {
                           showDialog(DIALOG_CMD_FAILED);
                        }
@@ -2036,7 +2314,8 @@ public class FMRadio extends Activity
                 mService.enableSpeaker(false);
             }
             bStatus = mService.fmOff();
-            enableRadioOnOffUI();
+            finish();
+            //enableRadioOnOffUI();
             if(bStatus == false)
             {
                mCommandFailed = CMD_FMOFF;
@@ -2204,12 +2483,22 @@ public class FMRadio extends Activity
       return(speakerEnabled);
    }
 
+   private boolean stationExists(PresetStation station ){
+       boolean exists = FmSharedPreferences.sameStationExists(station);
+       if(exists){
+           Toast t = Toast.makeText(this, getString(R.string.station_exists), Toast.LENGTH_SHORT);
+           t.show();
+       }
+       return exists;
+   }
    private void addToPresets() {
       int currentList = FmSharedPreferences.getCurrentListIndex();
       PresetStation selectedStation = getCurrentTunedStation();
-      FmSharedPreferences.addStation(selectedStation.getName(), selectedStation
-                        .getFrequency(), currentList);
-      setupPresetLayout();
+      if(!stationExists(selectedStation)){
+          FmSharedPreferences.addStation(selectedStation.getName(), selectedStation
+                  .getFrequency(), currentList);
+          setupPresetLayout();
+      }
    }
 
    private void enableRadioOnOffUI() {
@@ -2230,25 +2519,25 @@ public class FMRadio extends Activity
       }
       if (bEnable)
       {
-         if (mTuneStationFrequencyTV != null) {
-            mTuneStationFrequencyTV.setOnLongClickListener(mFrequencyViewClickListener);
-         }
          if (mRadioTextScroller != null) {
             mRadioTextScroller.startScroll();
          }
-         if (mSleepMsgTV != null && !isSleepTimerActive())
-         {
-            mSleepMsgTV.setText("");
-         }
-         if (mRecordingMsgTV != null && !isRecording())
-         {
-            mRecordingMsgTV.setText("");
+         //after android 3.0 , onPrepareOptionMenu  will be first called since activity started,
+         //after fm enabled , call this to refresh menu.
+         invalidateOptionsMenu();
+         //to ensure mService is connected.
+         if(isSleepTimerActive()) {
+             try {
+               if (null != mService) {
+                   mService.cancelDelayedStop(FMRadioService.STOP_SERVICE);
+               }
+           } catch (Exception e) {
+               e.printStackTrace();
+           }
+           initiateSleepThread();
          }
       } else
       {
-         if (mTuneStationFrequencyTV != null) {
-            mTuneStationFrequencyTV.setOnLongClickListener(null);
-         }
          if (mRadioTextScroller != null) {
             mRadioTextScroller.stopScroll();
          }
@@ -2266,6 +2555,10 @@ public class FMRadio extends Activity
          mTuneStationFrequencyTV.setVisibility(((bEnable == true) ? View.VISIBLE
                                              : View.INVISIBLE));
       }
+      if(mPicker != null){
+          mPicker.setVisibility(
+                  bEnable ? View.VISIBLE : View.INVISIBLE );
+      }
       if (mStationCallSignTV != null) {
          mStationCallSignTV.setVisibility(((bEnable == true) ? View.VISIBLE
                                         : View.INVISIBLE));
@@ -2274,20 +2567,23 @@ public class FMRadio extends Activity
          mProgramTypeTV.setVisibility(((bEnable == true) ? View.VISIBLE
                                     : View.INVISIBLE));
       }
-      if (mSleepMsgTV != null) {
-         mSleepMsgTV.setVisibility(((bEnable == true) ? View.VISIBLE
-                                 : View.INVISIBLE));
+
+      if ( bEnable && isSleepTimerActive())
+      {
+          mSleepMsgTV.setVisibility(View.VISIBLE);
+      }else{
+          mSleepMsgTV.setVisibility(View.INVISIBLE);
       }
-      if (mRecordingMsgTV != null) {
-         mRecordingMsgTV.setVisibility(((bEnable == true) ? View.VISIBLE
-                                     : View.INVISIBLE));
+
+      if ( bEnable && isRecording())
+      {
+          mRecordingMsgTV.setVisibility(View.VISIBLE);
+      }else{
+          mRecordingMsgTV.setVisibility(View.INVISIBLE);
       }
+
       if (mRadioTextTV != null) {
          mRadioTextTV.setVisibility(((bEnable == true) ? View.VISIBLE
-                                  : View.INVISIBLE));
-      }
-      if(mERadioTextTV != null) {
-         mERadioTextTV.setVisibility(((bEnable == true) ? View.VISIBLE
                                   : View.INVISIBLE));
       }
       if (mProgramServiceTV != null) {
@@ -2312,8 +2608,6 @@ public class FMRadio extends Activity
             mRadioTextTV.setText("");
             mRadioTextScroller.mOriginalString = "";
          }
-         if (mERadioTextTV != null)
-             mERadioTextTV.setText("");
          if (mOnOffButton != null) {
             mOnOffButton.setEnabled(false);
          }
@@ -2324,8 +2618,6 @@ public class FMRadio extends Activity
             mRadioTextTV.setText("");
             mRadioTextScroller.mOriginalString = "";
          }
-         if (mERadioTextTV != null)
-             mERadioTextTV.setText("");
          if (mOnOffButton != null) {
             mOnOffButton.setEnabled(true);
          }
@@ -2344,13 +2636,17 @@ public class FMRadio extends Activity
             mPresetButtons[nButton].setEnabled(bEnable);
          }
       }
-      if (mPresetListButton != null) {
-         mPresetListButton.setEnabled(bEnable);
-      }
-      if (mPresetPageButton != null) {
-         mPresetPageButton.setEnabled(bEnable &&
-                                   (FmSharedPreferences.getListStationCount() >= MAX_PRESETS_PER_PAGE));
-      }
+        mSpeakerButton.setEnabled(bEnable);
+        if(bEnable){
+            if(isSpeakerEnabled()){
+                mSpeakerButton.setImageResource(R.drawable.btn_speaker);
+            }else{
+                mSpeakerButton.setImageResource(R.drawable.btn_earphone);
+            }
+        }
+        else{
+           mSpeakerButton.setImageResource(R.drawable.btn_earphone);
+        }
    }
 
    private void resetSearchProgress() {
@@ -2417,7 +2713,8 @@ public class FMRadio extends Activity
                addedStations++;
             } else
             {
-               mPresetButtons[buttonIndex].setText(display);
+//               mPresetButtons[buttonIndex].setText(display);
+               mPresetButtons[buttonIndex].setText(R.string.add_station);
                mPresetButtons[buttonIndex].setTag(station);
             }
          }
@@ -2426,23 +2723,30 @@ public class FMRadio extends Activity
        * Enable "Next" Page: Only if more than 4 presets are added,
        * else there is nothing more
        */
-      mPresetPageButton.setEnabled(isFmOn() && (numStations >= MAX_PRESETS_PER_PAGE));
-      mPresetListButton.setText(FmSharedPreferences.getListName(FmSharedPreferences
-                                                   .getCurrentListIndex()));
+//      mPresetPageButton.setEnabled(isFmOn() && (numStations >= MAX_PRESETS_PER_PAGE));
+//      mPresetListButton.setText(FmSharedPreferences.getListName(FmSharedPreferences
+//                                                   .getCurrentListIndex()));
    }
 
    private void updateStationInfoToUI() {
       double frequency = mTunedStation.getFrequency() / 1000.0;
-      mTuneStationFrequencyTV.setText("" + frequency);
+      mTuneStationFrequencyTV.setText("" + frequency+" MHz");
+//      Log.d(LOGTAG,"frequency is : " + frequency);
+      if(mPicker != null && mUpdatePickerValue)
+          mPicker.setValue(((mTunedStation.getFrequency() - mPrefs.getLowerLimit())/mPrefs.getFrequencyStepSize()));
       mStationCallSignTV.setText(mTunedStation.getPIString());
       mProgramTypeTV.setText(mTunedStation.getPtyString());
       mRadioTextTV.setText("");
-      mERadioTextTV.setText("");
       mRadioTextScroller.mOriginalString = "";
       mRadioTextScroller.mStringlength = 0;
       mRadioTextScroller.mIteration = 0;
       mProgramServiceTV.setText("");
-      mStereoTV.setText("");
+      if (FMRADIO_UI_STATION_AUDIO_STEREO == mStereo)
+      {
+          mStereoTV.setText(R.string.audio_type_stereo);
+      } else {
+          mStereoTV.setText(R.string.audio_type_mono);
+      }
       setupPresetLayout();
    }
 
@@ -2640,6 +2944,8 @@ public class FMRadio extends Activity
          }
       }
       updateSearchProgress();
+      // Current search state has changed refresh the menu.
+      invalidateOptionsMenu();
    }
 
    /** get Strongest Stations */
@@ -2733,6 +3039,13 @@ public class FMRadio extends Activity
    }
 
    private void endSleepTimer() {
+      if(hasSleepTimerExpired()){
+         //go on end action
+      }else{
+       if(isCallActive()){
+         return;
+       }
+      }
       mSleepAtPhoneTime = 0;
       if( null != mSleepUpdateHandlerThread) {
           mSleepUpdateHandlerThread.interrupt();
@@ -2759,7 +3072,8 @@ public class FMRadio extends Activity
 
    private boolean isSleepTimerActive() {
       boolean active = false;
-      if (mSleepAtPhoneTime > 0)
+      //if now > mSleepAtPhoneTime, it must be invalid.
+      if (mSleepAtPhoneTime > 0 && mSleepAtPhoneTime > SystemClock.elapsedRealtime())
       {
          active = true;
       }
@@ -2815,13 +3129,19 @@ public class FMRadio extends Activity
                Log.d(LOGTAG, "mUIUpdateHandlerHandler - RECORDTIMER_EXPIRED");
                mRecordDuration = 0;
                //Clear the Recorder text
-               mRecordingMsgTV.setText("");
+               mRecordingMsgTV.setVisibility(View.INVISIBLE);
                if (mRecording != false)
                {
                   DebugToasts("Stop Recording", Toast.LENGTH_SHORT);
                   stopRecording();
+
+                  /**
+                   * after stopRecording, option menu items of "Start Recording"
+                   * and "Stop Recording" should change their status
+                   */
+                  invalidateOptionsMenu();
                }
-              return;
+               return;
             }
          case RECORDTIMER_UPDATE: {
                Log.d(LOGTAG, "mUIUpdateHandlerHandler - RECORDTIMER_UPDATE");
@@ -2986,10 +3306,10 @@ public class FMRadio extends Activity
       //mTunedStation.setPI(20942);
       mTunedStation.setPty(0);
       mRadioTextTV.setText("");
-      mERadioTextTV.setText("");
       mRadioTextScroller.mOriginalString = "";
       mProgramServiceTV.setText("");
       mRadioTextScroller.stopScroll();
+      mUpdatePickerValue = true;
       updateStationInfoToUI();
    }
 
@@ -2998,10 +3318,17 @@ public class FMRadio extends Activity
          /* Update UI to FM On State */
          enableRadioOnOffUI(true);
          /* Tune to the last tuned frequency */
+         mUpdatePickerValue = true;
          tuneRadio(FmSharedPreferences.getTunedFrequency());
       }
    };
 
+   final Runnable mRadioChangeFrequency = new Runnable(){
+       public void run(){
+           mUpdatePickerValue = false;
+           tuneRadio(mFrequency);
+       }
+   };
    final Runnable mRadioDisabled = new Runnable() {
       public void run() {
          /* Update UI to FM Off State */
@@ -3022,10 +3349,12 @@ public class FMRadio extends Activity
    final Runnable mUpdateStationInfo = new Runnable() {
       public void run() {
          cleanupTimeoutHandler();
-         PresetStation station = new PresetStation("", FmSharedPreferences.getTunedFrequency());
-         if (station != null) {
-             mTunedStation.Copy(station);
+         PresetStation station = FmSharedPreferences.getStationFromFrequency(FmSharedPreferences.getTunedFrequency());
+         if (station != null)
+         {
+            mTunedStation.Copy(station);
          }
+
          updateSearchProgress();
          resetFMStationInfoUI();
       }
@@ -3034,14 +3363,25 @@ public class FMRadio extends Activity
    final Runnable mSearchComplete = new Runnable() {
       public void run() {
          Log.d(LOGTAG, "mSearchComplete: ");
+         if(mIsScaning)
+             tuneRadio(getFirstFreqFind());
          mScanPty=0;
          mIsScaning = false;
          mIsSeeking = false;
          mIsSearching = false;
          updateSearchProgress();
          resetFMStationInfoUI();
+         // after android 3.0 , onPrepareOptionMenu  will be first called since activity started,
+         // we need refresh menu here.
+         invalidateOptionsMenu();
       }
    };
+   private int getFirstFreqFind(){
+       SharedPreferences sp = getSharedPreferences(SCAN_STATION_PREFS_NAME,0);
+       SharedPreferences.Editor editor = sp.edit();
+       int freq = sp.getInt(STATION_FREQUENCY+1, mPrefs.getLowerLimit());
+       return freq;
+   }
 
    final Runnable mSearchListComplete = new Runnable() {
       public void run() {
@@ -3107,12 +3447,11 @@ public class FMRadio extends Activity
          {
             mStereoTV.setText(R.string.audio_type_stereo);
          }
-         //else if(FMRADIO_UI_STATION_AUDIO_MONO == mStereo)
-         //{
-         //   mStereoTV.setText(R.string.audio_type_mono);
-         //}
-         else
-         {
+
+         // Display audio type mono
+         else if(FMRADIO_UI_STATION_AUDIO_MONO == mStereo) {
+            mStereoTV.setText(R.string.audio_type_mono);
+         } else {
             mStereoTV.setText("");
          }
       }
@@ -3160,27 +3499,6 @@ public class FMRadio extends Activity
                   existing old string
                */
                mRadioTextScroller.startScroll();
-            } catch (RemoteException e)
-            {
-               e.printStackTrace();
-            }
-         }
-      }
-   };
-
-   final Runnable mUpdateExtenRadioText = new Runnable() {
-      public void run() {
-         String str = "";
-         if(mService != null && isFmOn())
-         {
-            try
-            {
-               /* Get Extended Radio Text and update the display */
-               str = mService.getExtenRadioText();
-               if (TextUtils.isEmpty(str))
-                   mERadioTextTV.setText("");
-               else
-                   mERadioTextTV.setText(str);
             } catch (RemoteException e)
             {
                e.printStackTrace();
@@ -3243,6 +3561,10 @@ public class FMRadio extends Activity
       Log.d(LOGTAG, "Debug:" + str);
    }
 
+   private boolean isAirplaneModeOn() {
+                return android.provider.Settings.System.getInt(getContentResolver(),
+                        android.provider.Settings.System.AIRPLANE_MODE_ON, 0) != 0;
+   }
    /**
     * This Handler will scroll the text view.
     * On startScroll, the scrolling starts after SCROLLER_START_DELAY_MS
@@ -3317,6 +3639,8 @@ public class FMRadio extends Activity
          final TextView textView = mView.get();
          if (textView != null)
          {
+            // update length before use.
+            mStringlength = mOriginalString.length();
             String szStr2 = "";
             if (mStringlength > 0)
             {
@@ -3509,9 +3833,23 @@ public class FMRadio extends Activity
          mHandler.post(mRadioReset);
       }
 
-      public void onTuneStatusChanged()
+      public void onTuneStatusChanged(int frequency)
       {
          Log.d(LOGTAG, "mServiceCallbacks.onTuneStatusChanged :");
+         if(mIsScaning){
+             Log.d(LOGTAG,"isScanning....................");
+             //ignore the min value we set.
+             if (frequency != mPrefs.getLowerLimit()) {
+                 SharedPreferences sp = getSharedPreferences(SCAN_STATION_PREFS_NAME,0);
+                 SharedPreferences.Editor editor = sp.edit();
+                 int station_number = sp.getInt(NUM_OF_STATIONS, 0);
+                 station_number++;
+                 editor.putInt(NUM_OF_STATIONS, station_number);
+                 editor.putString(STATION_NAME+station_number,station_number+"");
+                 editor.putInt(STATION_FREQUENCY+station_number,frequency);
+                 editor.commit();
+             }
+         }
          cleanupTimeoutHandler();
          mHandler.post(mUpdateStationInfo);
       }
@@ -3527,10 +3865,7 @@ public class FMRadio extends Activity
          Log.d(LOGTAG, "mServiceCallbacks.onRadioTextChanged :");
          mHandler.post(mUpdateRadioText);
       }
-      public void onExtenRadioTextChanged()
-      {
-         mHandler.post(mUpdateExtenRadioText);
-      }
+
       public void onAlternateFrequencyChanged()
       {
          Log.d(LOGTAG, "mServiceCallbacks.onAlternateFrequencyChanged :");
@@ -3560,7 +3895,7 @@ public class FMRadio extends Activity
 
       public void onAudioUpdate(boolean bStereo)
       {
-         if((bStereo) && (FmSharedPreferences.getAudioOutputMode()))
+         if(bStereo)
          {
             mStereo = FMRADIO_UI_STATION_AUDIO_STEREO;
          }
