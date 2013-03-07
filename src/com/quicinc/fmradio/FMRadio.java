@@ -107,7 +107,7 @@ import com.quicinc.fmradio.HorizontalNumberPicker.Scale;
 import android.content.SharedPreferences;
 public class FMRadio extends Activity
 {
-   public static final String LOGTAG = "FMRadio";
+   public static final String LOGTAG = "FMRadioActivity";
 
    public static final boolean RECORDING_ENABLE = true;
    MediaRecorder mRecorder = null;
@@ -251,6 +251,9 @@ public class FMRadio extends Activity
    private static boolean mIsSearching = false;
    private static int mScanPty = 0;
 
+   /*if click the menu scan */
+   private static boolean mIsScanOperation = false;
+
    private Animation mAnimation = null;
    private ScrollerText mRadioTextScroller = null;
 
@@ -293,6 +296,7 @@ public class FMRadio extends Activity
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
+        Log.d(LOGTAG,"the action is "+action);
         if (action.equals(Intent.ACTION_HEADSET_PLUG)) {
             //ignore the first headset event when start up
             if(isFirst){
@@ -2865,11 +2869,13 @@ public class FMRadio extends Activity
       synchronized (this)
       {
          mIsScaning = true;
+         mIsScanOperation = true;
          if(mService != null)
          {
             try
             {
                mIsScaning = mService.scan(pty);
+               mIsScanOperation = mIsScaning;
                if(mIsScaning == false)
                {
                   mCommandFailed = CMD_SCAN;
@@ -2946,6 +2952,12 @@ public class FMRadio extends Activity
       updateSearchProgress();
       // Current search state has changed refresh the menu.
       invalidateOptionsMenu();
+      if (mIsScanOperation) {
+            mIsScanOperation = false;
+            Log.d(LOGTAG,"start the sation list");
+            Intent stationListIntent = new Intent().setClass(FMRadio.this,StationListActivity.class);
+            startActivity(stationListIntent);
+      }
    }
 
    /** get Strongest Stations */
@@ -2990,7 +3002,7 @@ public class FMRadio extends Activity
               }
            }
            else if (msg.what == END_PROGRESS_DLG) {
-              //Log.d(LOGTAG, "mTimeoutHandler: END_PROGRESS_DLG");
+              Log.d(LOGTAG, "mTimeoutHandler: END_PROGRESS_DLG");
               mSearchProgressHandler.removeMessages(END_PROGRESS_DLG);
               mSearchProgressHandler.removeMessages(UPDATE_PROGRESS_DLG);
               mSearchProgressHandler.removeMessages(TIMEOUT_PROGRESS_DLG);
@@ -3374,6 +3386,12 @@ public class FMRadio extends Activity
          // after android 3.0 , onPrepareOptionMenu  will be first called since activity started,
          // we need refresh menu here.
          invalidateOptionsMenu();
+         if (mIsScanOperation) {
+            mIsScanOperation = false;
+            Log.d(LOGTAG,"start the sation list");
+            Intent stationListIntent = new Intent().setClass(FMRadio.this,StationListActivity.class);
+            startActivity(stationListIntent);
+         }
       }
    };
    private int getFirstFreqFind(){

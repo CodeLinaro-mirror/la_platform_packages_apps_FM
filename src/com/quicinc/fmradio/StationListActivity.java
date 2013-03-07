@@ -74,8 +74,10 @@ public class StationListActivity extends Activity implements
     private PresetList mPresetList;
     private SimpleAdapter mAdapter;
     private static IFMRadioService mService = null;
+    private static FmSharedPreferences mPrefs;
     private static final int CONTEXT_MENU_RENAME = 1;
     private static final int CONTEXT_MENU_DELETE = 2;
+    private static final int CONTEXT_MENU_ADD = 3;
 
     static final int DIALOG_RENAME_ID = 0;
     static final int DIALOG_DELETE_ID = 1;
@@ -124,6 +126,7 @@ public class StationListActivity extends Activity implements
         super.onCreate(savedInstanceState);
         setContentView(R.layout.station_list);
         bindService((new Intent()).setClass(this, FMRadioService.class), osc, 0);
+        mPrefs = new FmSharedPreferences(this);
 
         mStationList = (ListView) findViewById(R.id.station_list);
         // mPresetList = new PresetList("StationList");
@@ -166,6 +169,22 @@ public class StationListActivity extends Activity implements
         case CONTEXT_MENU_DELETE:
             showDialog(DIALOG_DELETE_ID);
             break;
+        case CONTEXT_MENU_ADD:
+            Log.d(LOGTAG,"add to the presets");
+
+            int currentList = FmSharedPreferences.getCurrentListIndex();
+            int freq = getFrequencyFromId(mItemId);
+            String name = getNameFromId(mItemId);
+            PresetStation mStation = FmSharedPreferences.getStationFromFrequency(freq);
+            boolean exists = FmSharedPreferences.sameStationExists(mStation);
+			if(!exists){
+				FmSharedPreferences.addStation(name,freq,currentList);
+				mPrefs.Save();
+			}
+            else {
+                Toast t = Toast.makeText(this, getString(R.string.station_exists), Toast.LENGTH_SHORT);
+                t.show();
+            }
 
         }
 
@@ -179,6 +198,7 @@ public class StationListActivity extends Activity implements
         AdapterContextMenuInfo mi = (AdapterContextMenuInfo) menuInfo;
         menu.add(0, CONTEXT_MENU_RENAME, 0, getString(R.string.preset_rename));
         menu.add(0, CONTEXT_MENU_DELETE, 0, getString(R.string.preset_delete));
+        menu.add(0, CONTEXT_MENU_ADD, 0, getString(R.string.preset_add));
         mItemId = mi.position;
         menu.setHeaderTitle(getString(R.string.station_name)+getNameFromId(mItemId));
     }

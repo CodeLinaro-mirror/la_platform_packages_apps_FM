@@ -57,7 +57,7 @@
     <string name="preset_name_title">重命名</string>
     <string name="preset_search_title">搜索</string>
     <string name="preset_search_name">搜索 "<xliff:g id="preset_name">%1$s</xliff:g>"</string>
-    <string name="preset_add">添加</string>
+    <string name="preset_add">添加到预置列表</string>
     <string name="preset_replace">替换</string>
     <string name="preset_tune">设定频率</string>
     <string name="preset_rename">重命名</string>
