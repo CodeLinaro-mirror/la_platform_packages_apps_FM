@@ -9,7 +9,7 @@
  *    * Redistributions in binary form must reproduce the above copyright
  *      notice, this list of conditions and the following disclaimer in the
  *      documentation and/or other materials provided with the distribution.
- *    * Neither the name of The Linux Foundation nor
+ *    * Neither the name of The Linus Foundation nor
  *      the names of its contributors may be used to endorse or promote
  *      products derived from this software without specific prior written
  *      permission.
@@ -31,9 +31,9 @@
     <RelativeLayout android:id="@+id/stationinfo_layout"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dip"
-        android:layout_marginLeft="1dip"
-        android:layout_marginRight="1dip">
+        android:layout_marginTop="5dip"
+        android:layout_marginLeft="5dip"
+        android:layout_marginRight="5dip">
 
         <RelativeLayout android:id="@+id/top_most"
             android:layout_width="wrap_content"
@@ -59,7 +59,8 @@
                 android:textSize="16dip"
                 android:singleLine="true"
                 android:textStyle="bold"
-                android:text="@string/prog_service_string"/>
+                android:text="@string/prog_service_string"
+             />
 
             <TextView android:id="@+id/stereo_text_tv"
                 android:textAppearance="?android:attr/textAppearanceMedium"
@@ -82,10 +83,11 @@
                 android:textAppearance="?android:attr/textAppearanceMedium"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_centerInParent="true"
+                android:layout_centerHorizontal="true"
                 android:layout_alignParentTop="true"
                 android:textSize="16dip"
                 android:paddingRight="5dip"
+                android:paddingBottom="2dip"
                 android:paddingLeft="5dip"
                 android:text="@string/station_id_string" />
 
@@ -150,28 +152,19 @@
 
             <!-- Station Radio Text information display -->
             <TextView android:id="@+id/radio_text_tv"
-                android:layout_width="fill_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textAppearance="?android:attr/textAppearanceMedium"
                 android:textSize="16dp"
                 android:singleLine="true"
                 android:textStyle="bold"
-                android:gravity="center_horizontal"
-                android:text="@string/radio_text_string"/>
-
-            <TextView android:id="@+id/eradio_text_tv"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content"
-                android:textAppearance="?android:attr/textAppearanceMedium"
-                android:textSize="16dip"
-                android:singleLine="true"
-                android:textStyle="bold"
-                android:paddingLeft="2dip"
-                android:paddingRight="2dip"
-                android:paddingBottom="5dip"
-                android:gravity="center_horizontal"
-                android:layout_below ="@id/radio_text_tv"
-                android:text="@string/eradio_text_string"/>
+                android:layout_centerInParent="true"
+                android:text="@string/radio_text_string"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:ellipsize="marquee"
+                android:marqueeRepeatLimit="marquee_forever"
+            />
 
         </RelativeLayout>
     </RelativeLayout>

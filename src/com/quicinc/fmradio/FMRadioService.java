@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009-2012, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2009-2013, The Linux Foundation. All Rights Reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -8,7 +8,7 @@
  *        * Redistributions in binary form must reproduce the above copyright
  *            notice, this list of conditions and the following disclaimer in the
  *            documentation and/or other materials provided with the distribution.
- *        * Neither the name of The Linux Foundation nor
+ *        * Neither the name of Code Aurora nor
  *            the names of its contributors may be used to endorse or promote
  *            products derived from this software without specific prior written
  *            permission.
@@ -29,9 +29,9 @@
 package com.quicinc.fmradio;
 
 import java.io.File;
-import java.util.*;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+
 
 import android.app.AlarmManager;
 import android.app.Notification;
@@ -51,9 +51,12 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Message;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.PowerManager.WakeLock;
 import android.os.RemoteException;
+
 import android.telephony.PhoneStateListener;
+import android.telephony.MSimTelephonyManager;
 import android.telephony.TelephonyManager;
 import android.util.Log;
 import android.widget.RemoteViews;
@@ -77,7 +80,6 @@ import com.quicinc.utils.A2dpDeviceStatus;
 import android.media.AudioManager;
 import android.content.ComponentName;
 import android.os.StatFs;
-import android.os.SystemClock;
 
 /**
  * Provides "background" FM Radio (that uses the hardware) capabilities,
@@ -97,6 +99,9 @@ public class FMRadioService extends Service
    private BroadcastReceiver mHeadsetReceiver = null;
    private BroadcastReceiver mSdcardUnmountReceiver = null;
    private BroadcastReceiver mMusicCommandListener = null;
+   private BroadcastReceiver mAirplaneModeChangeListener = null;
+   // broadcastReceiver to handle event or system language changed
+   private BroadcastReceiver mLocaleReceiver = null;
    private BroadcastReceiver mSleepExpiredListener = null;
    private BroadcastReceiver mRecordTimeoutListener = null;
    private BroadcastReceiver mDelayedServiceStopListener = null;
@@ -134,6 +139,11 @@ public class FMRadioService extends Service
    private boolean mStoppedOnFocusLoss = false;
    private File mSampleFile = null;
    long mSampleStart = 0;
+   private long mSampleDuration = 0;
+
+   private boolean resumeSpeaker = false;
+
+   private boolean isExiting = false;
    // Messages handled in FM Service
    private static final int FM_STOP =1;
    private static final int RESET_NOTCH_FILTER =2;
@@ -156,11 +166,12 @@ public class FMRadioService extends Service
    public static final long UNKNOWN_SIZE = -3L;
    public static final long LOW_STORAGE_THRESHOLD = 50000000;
    private long mStorageSpace;
+
    private static final String IOBUSY_UNVOTE = "com.android.server.CpuGovernorService.action.IOBUSY_UNVOTE";
+   private PhoneStateListener[] mPhoneStateListeners;
    private static final String SLEEP_EXPIRED_ACTION = "com.quicinc.fmradio.SLEEP_EXPIRED";
    private static final String RECORD_EXPIRED_ACTION = "com.quicinc.fmradio.RECORD_TIMEOUT";
    private static final String SERVICE_DELAYED_STOP_ACTION = "com.quicinc.fmradio.SERVICE_STOP";
-
    public FMRadioService() {
    }
 
@@ -171,8 +182,15 @@ public class FMRadioService extends Service
       mPrefs = new FmSharedPreferences(this);
       mCallbacks = null;
       TelephonyManager tmgr = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
-      tmgr.listen(mPhoneStateListener, PhoneStateListener.LISTEN_CALL_STATE |
-                                       PhoneStateListener.LISTEN_DATA_ACTIVITY);
+      //listen to double sims
+      int phoneCount = MSimTelephonyManager.getDefault().getPhoneCount();
+      mPhoneStateListeners = new PhoneStateListener[phoneCount];
+      for (int i = 0; i < phoneCount; i++) {
+          mPhoneStateListeners[i] = getPhoneStateListener(i);
+          tmgr.listen(mPhoneStateListeners[i],
+                  PhoneStateListener.LISTEN_CALL_STATE |
+                  PhoneStateListener.LISTEN_DATA_ACTIVITY);
+      }
       PowerManager pm = (PowerManager)getSystemService(Context.POWER_SERVICE);
       mWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, this.getClass().getName());
       mWakeLock.setReferenceCounted(false);
@@ -181,10 +199,13 @@ public class FMRadioService extends Service
       mA2dpDeviceState = new A2dpDeviceStatus(getApplicationContext());
       registerScreenOnOffListener();
       registerHeadsetListener();
+      registerExternalStorageListener();
+      registerAirplaneModeChangeListener();
+      // Register broadcastReceiver for handling system language changed event
       registerSleepExpired();
       registerRecordTimeout();
       registerDelayedServiceStop();
-      registerExternalStorageListener();
+      registerLocaleChangeListener();
       // registering media button receiver seperately as we need to set
       // different priority for receiving media events
       registerFmMediaButtonReceiver();
@@ -197,6 +218,7 @@ public class FMRadioService extends Service
 
       // If the service was idle, but got killed before it stopped itself, the
       // system will relaunch it. Make sure it gets stopped again in that case.
+
       setAlarmDelayedServiceStop();
       /* Query to check is a2dp supported in Hal */
       AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -218,10 +240,6 @@ public class FMRadioService extends Service
       cancelAlarms();
       //release the audio focus listener
       AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-      if (isMuted()) {
-          mMuted = false;
-          audioManager.setStreamMute(AudioManager.STREAM_FM,false);
-      }
       audioManager.abandonAudioFocus(mAudioFocusListener);
       /* Remove the Screen On/off listener */
       if (mScreenOnOffReceiver != null) {
@@ -245,15 +263,24 @@ public class FMRadioService extends Service
           unregisterReceiver(mFmMediaButtonListener);
           mFmMediaButtonListener = null;
       }
-      if (mSleepExpiredListener != null ) {
+      if(mAirplaneModeChangeListener != null){
+          unregisterReceiver(mAirplaneModeChangeListener);
+          mAirplaneModeChangeListener = null;
+      }
+      // Unregister the locale BroadcastReceiver
+      if (mLocaleReceiver != null) {
+          unregisterReceiver(mLocaleReceiver);
+          mLocaleReceiver = null;
+      }
+      if(mSleepExpiredListener != null){
           unregisterReceiver(mSleepExpiredListener);
           mSleepExpiredListener = null;
       }
-      if (mRecordTimeoutListener != null) {
+      if(mRecordTimeoutListener != null){
           unregisterReceiver(mRecordTimeoutListener);
           mRecordTimeoutListener = null;
       }
-      if (mDelayedServiceStopListener != null) {
+      if(mDelayedServiceStopListener != null){
           unregisterReceiver(mDelayedServiceStopListener);
           mDelayedServiceStopListener = null;
       }
@@ -261,12 +288,16 @@ public class FMRadioService extends Service
       fmOff();
 
       TelephonyManager tmgr = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
-      tmgr.listen(mPhoneStateListener, 0);
+        for (int i = 0; i < MSimTelephonyManager.getDefault().getPhoneCount(); i++) {
+            tmgr.listen(mPhoneStateListeners[i], 0);
+        }
 
       Log.d(LOGTAG, "onDestroy: unbindFromService completed");
 
       //unregisterReceiver(mIntentReceiver);
       mWakeLock.release();
+      isExiting = false;
+      mResumeAfterCall = false;
       super.onDestroy();
    }
 
@@ -302,6 +333,62 @@ public class FMRadioService extends Service
          }
      }
 
+    /**
+     * Register an intent to listen for airplane mode change.
+     */
+    public void registerAirplaneModeChangeListener(){
+        if(mAirplaneModeChangeListener == null){
+            mAirplaneModeChangeListener = new BroadcastReceiver(){
+
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    // TODO Auto-generated method stub
+                    String action = intent.getAction();
+                    if(action.equals(Intent.ACTION_AIRPLANE_MODE_CHANGED)){
+                        boolean enabled = intent.getBooleanExtra("state", false);
+                        Log.d(LOGTAG,"airplane enable state is:" + enabled);
+                        if(enabled){
+                            //exit FM Radio
+                            fmOff();
+                        }
+                    }
+                }
+            };
+            IntentFilter iFilter = new IntentFilter();
+            iFilter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+            registerReceiver(mAirplaneModeChangeListener, iFilter);
+        }
+    }
+
+     /**
+     * Registers an intent to listen for ACTION_LOCALE_CHANGED
+     * notifications. This intent is called to know if the system language changed
+     */
+    public void registerLocaleChangeListener() {
+        if (mLocaleReceiver == null) {
+            mLocaleReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent != null && intent.getAction().equals(Intent.ACTION_LOCALE_CHANGED)) {
+                        mHandler.post(mLocalChangedHandler);
+                    }
+                }
+            };
+        }
+        IntentFilter iFilter = new IntentFilter();
+        iFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
+        registerReceiver(mLocaleReceiver, iFilter);
+    }
+
+    // Runnable posted to UI thread to update notification contents when system language changed
+    final Runnable mLocalChangedHandler = new Runnable() {
+        public void run() {
+            // Only show the notification when the FM is ON.
+            if (isFmOn()) {
+                startNotification();
+            }
+        }
+    };
 
      /**
      * Registers an intent to listen for ACTION_HEADSET_PLUG
@@ -322,10 +409,20 @@ public class FMRadioService extends Service
                        Log.d(LOGTAG, "    state: " + intent.getIntExtra("state", 0));
                        Log.d(LOGTAG, "    name: " + intent.getStringExtra("name"));
                        mHeadsetPlugged = (intent.getIntExtra("state", 0) == 1);
+
+                       if (!mHeadsetPlugged && FMRadioService.this.mFMOn) {
+                           // Notify FM radio was turned off cause by headset was plugged out.
+                           isExiting = true;
+                           Toast.makeText(context, R.string.msg_headset_plug_out, Toast.LENGTH_LONG).show();
+                       }
+
                        // if headset is plugged out it is required to disable
                        // in minimal duration to avoid race conditions with
                        // audio policy manager switch audio to speaker.
                        mHandler.removeCallbacks(mHeadsetPluginHandler);
+                       if(mHeadsetPlugged == false
+                               && isCallActive())
+                           FMRadioService.this.stopSelf();
                        mHandler.post(mHeadsetPluginHandler);
                     } else if(mA2dpDeviceState.isA2dpStateChange(action) ) {
                         boolean  bA2dpConnected =
@@ -333,8 +430,6 @@ public class FMRadioService extends Service
                         if (!bA2dpConnected) {
                             Log.d(LOGTAG, "A2DP device is dis-connected!");
                             mA2dpDisconnected = true;
-                        } else {
-                            mA2dpDisconnected = false;
                         }
                         if (isAnalogModeEnabled()) {
                             Log.d(LOGTAG, "FM Audio Path is Analog Mode: FM Over BT not allowed");
@@ -517,77 +612,34 @@ public class FMRadioService extends Service
             registerReceiver(mMusicCommandListener, commandFilter);
         }
     }
-    public void registerSleepExpired() {
-        if (mSleepExpiredListener == null) {
-            mSleepExpiredListener = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    Log.d(LOGTAG, "registerSleepExpired");
-                    mWakeLock.acquire(10 * 1000);
-                    fmOff();
-                }
-            };
-            IntentFilter intentFilter = new IntentFilter(SLEEP_EXPIRED_ACTION);
-            registerReceiver(mSleepExpiredListener, intentFilter);
-        }
-    }
-    public void registerRecordTimeout() {
-        if (mRecordTimeoutListener == null) {
-            mRecordTimeoutListener = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    Log.d(LOGTAG, "registerRecordTimeout");
-                    mWakeLock.acquire(5 * 1000);
-                    stopRecording();
-                }
-            };
-            IntentFilter intentFilter = new IntentFilter(RECORD_EXPIRED_ACTION);
-            registerReceiver(mRecordTimeoutListener, intentFilter);
-        }
-    }
-    public void registerDelayedServiceStop() {
-        if (mDelayedServiceStopListener == null) {
-            mDelayedServiceStopListener = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    Log.d(LOGTAG, "registerDelayedServiceStop");
-                    mWakeLock.acquire(5 * 1000);
-                    if (isFmOn() || mServiceInUse) {
-                        return;
-                    }
-                    stopSelf(mServiceStartId);
-                }
-            };
-            IntentFilter intentFilter = new IntentFilter(SERVICE_DELAYED_STOP_ACTION);
-            registerReceiver(mDelayedServiceStopListener, intentFilter);
-        }
-    }
-
-
-
     final Runnable    mHeadsetPluginHandler = new Runnable() {
         public void run() {
             /* Update the UI based on the state change of the headset/antenna*/
             if(!isAntennaAvailable())
             {
                 /* Disable FM and let the UI know */
-                fmOff();
-                try
-                {
-                    /* Notify the UI/Activity, only if the service is "bound"
-                  by an activity and if Callbacks are registered
-                     */
-                    if((mServiceInUse) && (mCallbacks != null) )
-                    {
-                        mCallbacks.onDisabled();
+                if (isFmOn()) {
+                    fmOff();
+                    try {
+                        /*
+                         * Notify the UI/Activity, only if the service is
+                         * "bound" by an activity and if Callbacks are
+                         * registered
+                         */
+                        if ((mServiceInUse) && (mCallbacks != null)) {
+                            mCallbacks.onDisabled();
+                        }
+                    } catch (RemoteException e) {
+                        e.printStackTrace();
                     }
-                } catch (RemoteException e)
-                {
-                    e.printStackTrace();
                 }
             }
             else
             {
+                //if fm is exiting we do not need to turn it on when headset plug in.
+                if(isExiting){
+                    return;
+                }
                 /* headset is plugged back in,
                So turn on FM if:
                - FM is not already ON.
@@ -613,7 +665,57 @@ public class FMRadioService extends Service
         }
     };
 
+    public void registerSleepExpired() {
+        if (mSleepExpiredListener == null) {
+            mSleepExpiredListener = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    // TODO Auto-generated method stub
+                    Log.d(LOGTAG, "registerSleepExpired");
+                    mWakeLock.acquire(10 * 1000);
+                    fmOff();
+                }
 
+            };
+            IntentFilter intentFilter = new IntentFilter(SLEEP_EXPIRED_ACTION);
+            registerReceiver(mSleepExpiredListener, intentFilter);
+        }
+    }
+
+    public void registerRecordTimeout(){
+        if(mRecordTimeoutListener == null){
+            mRecordTimeoutListener = new BroadcastReceiver(){
+
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    // TODO Auto-generated method stub
+                    Log.d(LOGTAG,"registerRecordTimeout");
+                    mWakeLock.acquire(5 * 1000);
+                    stopRecording();
+                }};
+                IntentFilter intentFilter = new IntentFilter(RECORD_EXPIRED_ACTION);
+                registerReceiver(mRecordTimeoutListener, intentFilter);
+        }
+    }
+
+    public void registerDelayedServiceStop(){
+        if(mDelayedServiceStopListener == null){
+            mDelayedServiceStopListener = new BroadcastReceiver(){
+
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    // TODO Auto-generated method stub
+                    Log.d(LOGTAG,"registerDelayedServiceStop");
+                    mWakeLock.acquire(5 * 1000);
+                    if(isFmOn() || mServiceInUse){
+                        return;
+                    }
+                    stopSelf(mServiceStartId);
+                }};
+                IntentFilter intentFilter = new IntentFilter(SERVICE_DELAYED_STOP_ACTION);
+                registerReceiver(mDelayedServiceStopListener, intentFilter);
+        }
+    }
    @Override
    public IBinder onBind(Intent intent) {
       mDelayedStopHandler.removeCallbacksAndMessages(null);
@@ -640,6 +742,7 @@ public class FMRadioService extends Service
    @Override
    public void onStart(Intent intent, int startId) {
       Log.d(LOGTAG, "onStart");
+      isExiting = false;
       mServiceStartId = startId;
       // make sure the service will shut down on its own if it was
       // just started but not bound to and nothing is playing
@@ -662,7 +765,7 @@ public class FMRadioService extends Service
          // an in-progress call ends, so don't stop the service now.
          return true;
       }
-      gotoIdleState();
+      stopSelf(mServiceStartId);
       return true;
    }
 
@@ -675,7 +778,7 @@ public class FMRadioService extends Service
            mResumeAfterCall = true;
            return;
        }
-       mResumeAfterCall = false;
+
        if ( true == mPlaybackInProgress ) // no need to resend event
            return;
        AudioManager audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -759,15 +862,21 @@ public class FMRadioService extends Service
 
         mSampleFile = null;
         File sampleDir = Environment.getExternalStorageDirectory();
-        if (!sampleDir.canWrite()) // Workaround for broken sdcard support on
-                                    // the device.
-            sampleDir = new File("/sdcard/sdcard");
+        if (!sampleDir.canWrite()) {
+            // Workaround for broken sdcard support on the device.
+            sampleDir = new File("/sdcard/sdcard/FMRecording");
+        } else {
+            sampleDir = new File(sampleDir.getAbsolutePath() + "/FMRecording");
+        }
+        if (!sampleDir.exists()){
+            sampleDir.mkdir();
+        }
         try {
             mSampleFile = File
-                    .createTempFile("FMRecording", ".3gpp", sampleDir);
+                    .createTempFile("FMRecording", ".aac", sampleDir);
         } catch (IOException e) {
             Log.e(LOGTAG, "Not able to access SD Card");
-            Toast.makeText(this, "Not able to access SD Card", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.error_sdcard_access), Toast.LENGTH_SHORT).show();
             return false;
         }
         if (mRecorder == null) {
@@ -980,6 +1089,7 @@ public class FMRadioService extends Service
        int sampleLength = (int)((System.currentTimeMillis() - mSampleStart)/1000 );
        if (sampleLength == 0)
            return;
+       mSampleDuration = System.currentTimeMillis() - mSampleStart;
        String state = Environment.getExternalStorageState();
        Log.d(LOGTAG, "storage state is " + state);
 
@@ -998,7 +1108,13 @@ public class FMRadioService extends Service
        try
        {
            if((mServiceInUse) && (mCallbacks != null) ) {
-               mCallbacks.onRecordingStopped();
+
+              // if mSampleFile is not null,show toast message the file has been saved.
+              if (null != mSampleFile) {
+                   Toast.makeText(this,getString(R.string.save_record_file,mSampleFile.getAbsolutePath()),
+                      Toast.LENGTH_LONG).show();
+              }
+              mCallbacks.onRecordingStopped();
            }
        } catch (RemoteException e)
        {
@@ -1029,7 +1145,8 @@ public class FMRadioService extends Service
        cv.put(MediaStore.Audio.Media.DATA, file.getAbsolutePath());
        cv.put(MediaStore.Audio.Media.DATE_ADDED, (int) (current / 1000));
        cv.put(MediaStore.Audio.Media.DATE_MODIFIED, (int) (modDate / 1000));
-       cv.put(MediaStore.Audio.Media.MIME_TYPE, "AUDIO_AAC_MP4");
+       cv.put(MediaStore.Audio.Media.DURATION, mSampleDuration);
+       cv.put(MediaStore.Audio.Media.MIME_TYPE, "audio/aac");
        cv.put(MediaStore.Audio.Media.ARTIST,
                res.getString(R.string.audio_db_artist_name));
        cv.put(MediaStore.Audio.Media.ALBUM,
@@ -1134,6 +1251,7 @@ public class FMRadioService extends Service
            boolean bTempSpeaker = mSpeakerPhoneOn; //need to restore SpeakerPhone
            boolean bTempMute = mMuted;// need to restore Mute status
            int bTempCall = mCallStatus;//need to restore call status
+	   mResumeAfterCall = true;
            if (fmOff()) {
                if((mServiceInUse) && (mCallbacks != null)) {
                    try {
@@ -1142,7 +1260,7 @@ public class FMRadioService extends Service
                         e.printStackTrace();
                    }
                }
-               mResumeAfterCall = true;
+               //mResumeAfterCall = true;
                mSpeakerPhoneOn = bTempSpeaker;
                mCallStatus = bTempCall;
                mMuted = bTempMute;
@@ -1173,45 +1291,56 @@ public class FMRadioService extends Service
                            e.printStackTrace();
                       }
                    }
-              }
+                } else if((isAntennaAvailable())
+                         ) {
+                    if (true != fmOn()) {
+                        Log.d(LOGTAG, "fmOn failed.......");
+                    } else {
+                        tune(mPrefs.getTunedFrequency());
+                    }
+                    mResumeAfterCall = false;
+                }
           }
        }//idle
    }
 
     /* Handle Phone Call + FM Concurrency */
-   private PhoneStateListener mPhoneStateListener = new PhoneStateListener() {
-      @Override
-      public void onCallStateChanged(int state, String incomingNumber) {
-          Log.d(LOGTAG, "onCallStateChanged: State - " + state );
-          Log.d(LOGTAG, "onCallStateChanged: incomingNumber - " + incomingNumber );
-          fmActionOnCallState(state );
-      }
+   private PhoneStateListener getPhoneStateListener(int sub) {
+       PhoneStateListener phoneStateListener = new PhoneStateListener(sub) {
+           public void onCallStateChanged(int state, String incomingNumber) {
+               Log.d(LOGTAG,"mSubscription:" + mSubscription);
+               Log.d(LOGTAG, "onCallStateChanged mSubscription: State - " + state);
+               Log.d(LOGTAG, "onCallStateChanged: incomingNumber - "
+                       + incomingNumber);
+               fmActionOnCallState(state);
+           }
+           @Override
+           public void onDataActivity (int direction) {
+               Log.d(LOGTAG, "onDataActivity - " + direction );
+               if (direction == TelephonyManager.DATA_ACTIVITY_NONE ||
+                   direction == TelephonyManager.DATA_ACTIVITY_DORMANT) {
+                      if (mReceiver != null) {
+                            Message msg = mDelayedStopHandler.obtainMessage(RESET_NOTCH_FILTER);
+                            mDelayedStopHandler.sendMessageDelayed(msg, 10000);
+                      }
+              } else {
+                    if (mReceiver != null) {
+                        if( true == mNotchFilterSet )
+                        {
+                            mDelayedStopHandler.removeMessages(RESET_NOTCH_FILTER);
+                        }
+                        else
+                        {
+                            mReceiver.setNotchFilter(true);
+                            mNotchFilterSet = true;
+                        }
+                    }
+              }
+           }
+      };
 
-      @Override
-      public void onDataActivity (int direction) {
-          Log.d(LOGTAG, "onDataActivity - " + direction );
-          if (direction == TelephonyManager.DATA_ACTIVITY_NONE ||
-              direction == TelephonyManager.DATA_ACTIVITY_DORMANT) {
-                 if (mReceiver != null) {
-                       Message msg = mDelayedStopHandler.obtainMessage(RESET_NOTCH_FILTER);
-                       mDelayedStopHandler.sendMessageDelayed(msg, 10000);
-                 }
-         } else {
-               if (mReceiver != null) {
-                   if( true == mNotchFilterSet )
-                   {
-                       mDelayedStopHandler.removeMessages(RESET_NOTCH_FILTER);
-                   }
-                   else
-                   {
-                       mReceiver.setNotchFilter(true);
-                       mNotchFilterSet = true;
-                   }
-               }
-         }
-      }
- };
-
+ return phoneStateListener;
+}
    private Handler mDelayedStopHandler = new Handler() {
       @Override
       public void handleMessage(Message msg) {
@@ -1246,10 +1375,14 @@ public class FMRadioService extends Service
                   case AudioManager.AUDIOFOCUS_LOSS:
                       Log.v(LOGTAG, "AudioFocus: received AUDIOFOCUS_LOSS");
                       //intentional fall through.
+                      stopFM();
+                      FMRadioService.this.stopSelf();
+                      break;
                   case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                       Log.v(LOGTAG, "AudioFocus: received AUDIOFOCUS_LOSS_TRANSIENT");
                       if (mSpeakerPhoneOn) {
                           mSpeakerPhoneOn = false;
+                          resumeSpeaker = true;
                           if (isAnalogModeSupported()) {
                               setAudioPath(true);
                           }
@@ -1263,8 +1396,15 @@ public class FMRadioService extends Service
                       break;
                   case AudioManager.AUDIOFOCUS_GAIN:
                       Log.v(LOGTAG, "AudioFocus: received AUDIOFOCUS_GAIN");
-                      if(false == mPlaybackInProgress)
+                      if(false == mPlaybackInProgress){
                           startFM();
+                          if(resumeSpeaker){
+                                 setAudioPath(false);
+                                 AudioSystem.setForceUse(AudioSystem.FOR_MEDIA, AudioSystem.FORCE_SPEAKER);
+                                 mSpeakerPhoneOn = true;
+                                 resumeSpeaker = false;
+                          }
+                      }
                       mStoppedOnFocusLoss = false;
                       break;
                   case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
@@ -1348,12 +1488,18 @@ public class FMRadioService extends Service
       //                         getSystemService(Context.NOTIFICATION_SERVICE);
       //nm.notify(FMRADIOSERVICE_STATUS, status);
       //setForeground(true);
-      mFMOn = true;
    }
 
    private void stop() {
       Log.d(LOGTAG,"in stop");
-      if (!mServiceInUse) {
+      //will exit in fmoff , no need exit here.
+//      try {
+//           if (mFMOn && (mCallbacks != null))
+//               mCallbacks. onFinishActivity();
+//      } catch (RemoteException e) {
+//           e.printStackTrace();
+//      }
+       if (!mServiceInUse) {
           Log.d(LOGTAG,"calling unregisterMediaButtonEventReceiver in stop");
           mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
           ComponentName fmRadio = new ComponentName(this.getPackageName(),
@@ -1368,6 +1514,10 @@ public class FMRadioService extends Service
       mDelayedStopHandler.removeCallbacksAndMessages(null);
       cancelAlarms();
       setAlarmDelayedServiceStop();
+      //NotificationManager nm =
+      //(NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+      //nm.cancel(FMRADIOSERVICE_STATUS);
+      //setForeground(false);
       stopForeground(true);
    }
 
@@ -1383,7 +1533,6 @@ public class FMRadioService extends Service
          Log.d(LOGTAG, "getInternalAntenna: " + mInternalAntennaAvailable);
       }
    }
-
    /*
     * By making this a static class with a WeakReference to the Service, we
     * ensure that the Service can be GCd even when the system process still
@@ -1520,10 +1669,6 @@ public class FMRadioService extends Service
       {
          return(mService.get().getRadioText());
       }
-      public String getExtenRadioText()
-      {
-         return(mService.get().getExtenRadioText());
-      }
       public int getProgramType()
       {
          return(mService.get().getProgramType());
@@ -1602,23 +1747,9 @@ public class FMRadioService extends Service
       {
           return (mService.get().getSINR());
       }
-      public boolean setSinrSamplesCnt(int samplesCnt)
-      {
-          return (mService.get().setSinrSamplesCnt(samplesCnt));
-      }
-      public boolean setSinrTh(int sinr)
-      {
-          return (mService.get().setSinrTh(sinr));
-      }
-      public boolean setIntfDetLowTh(int intfLowTh)
-      {
-          return (mService.get().setIntfDetLowTh(intfLowTh));
-      }
-      public boolean setIntfDetHighTh(int intfHighTh)
-      {
-          return (mService.get().setIntfDetHighTh(intfHighTh));
-      }
+
    }
+
    private final IBinder mBinder = new ServiceStub(this);
 
    private boolean setAudioPath(boolean analogMode) {
@@ -1688,9 +1819,11 @@ public class FMRadioService extends Service
             Log.d(LOGTAG, "fmOn: LowerLimit  :"+ config.getLowerLimit());
             Log.d(LOGTAG, "fmOn: UpperLimit  :"+ config.getUpperLimit());
             bStatus = mReceiver.enable(FmSharedPreferences.getFMConfiguration());
+            enableStereo(FmSharedPreferences.getAudioOutputMode());
             if (isSpeakerEnabled()) {
                 setAudioPath(false);
             } else {
+                AudioSystem.setForceUse(AudioSystem.FOR_MEDIA, AudioSystem.FORCE_NONE);
                 setAudioPath(true);
             }
             Log.d(LOGTAG, "mReceiver.enable done, Status :" +  bStatus);
@@ -1735,6 +1868,7 @@ public class FMRadioService extends Service
             readInternalAntennaAvailable();
 
             startNotification();
+            mFMOn = true;
             bStatus = true;
          }
          else
@@ -1753,11 +1887,6 @@ public class FMRadioService extends Service
    * Turn OFF FM Operations: This disables all the current FM operations             .
    */
    private void fmOperationsOff() {
-      if ( mSpeakerPhoneOn)
-      {
-          mSpeakerPhoneOn = false;
-          AudioSystem.setForceUse(AudioSystem.FOR_MEDIA, AudioSystem.FORCE_NONE);
-      }
       if (isFmRecordingOn())
       {
           stopRecording();
@@ -1772,6 +1901,11 @@ public class FMRadioService extends Service
          Log.d(LOGTAG, "audioManager.setFmRadioOn false done \n" );
       }
 
+      if ( mSpeakerPhoneOn)
+      {
+          mSpeakerPhoneOn = false;
+          AudioSystem.setForceUse(AudioSystem.FOR_MEDIA, AudioSystem.FORCE_NONE);
+      }
       if (isAnalogModeEnabled()) {
               SystemProperties.set("hw.fm.isAnalog","false");
               misAnalogPathEnabled = false;
@@ -1785,7 +1919,11 @@ public class FMRadioService extends Service
       if ( mSpeakerPhoneOn)
       {
           mSpeakerPhoneOn = false;
+          mute();
+          stopFM();
+          setAudioPath(true);
           AudioSystem.setForceUse(AudioSystem.FOR_MEDIA, AudioSystem.FORCE_NONE);
+          unMute();
       }
 
       if (isFmRecordingOn())
@@ -1826,6 +1964,10 @@ public class FMRadioService extends Service
          mReceiver = null;
       }
       stop();
+      if(!mResumeAfterCall){
+          Intent intent = new Intent(FMRadio.ACTION_EXIT_FM);
+          sendBroadcast(intent);
+      }
       return(bStatus);
    }
 
@@ -2035,6 +2177,7 @@ public class FMRadioService extends Service
       {
          mMuted = true;
          audioManager.setStreamMute(AudioManager.STREAM_FM,true);
+         audioManager.setStreamMute(AudioManager.STREAM_MUSIC,true);
       }
       return bCommandSent;
    }
@@ -2055,6 +2198,7 @@ public class FMRadioService extends Service
       {
          mMuted = false;
          audioManager.setStreamMute(AudioManager.STREAM_FM,false);
+         audioManager.setStreamMute(AudioManager.STREAM_MUSIC,false);
          if (mResumeAfterCall)
          {
              //We are unmuting FM in a voice call. Need to enable FM audio routing.
@@ -2304,19 +2448,6 @@ public class FMRadioService extends Service
       return str;
    }
 
-   public String getExtenRadioText() {
-      String str = "";
-      if (mFMRxRDSData != null)
-      {
-         str = mFMRxRDSData.getERadioText();
-         if(str == null)
-         {
-            str= "";
-         }
-      }
-      Log.d(LOGTAG, "eRadio Text:[" + str +"]");
-      return str;
-   }
    /* Retrieves the RDS Program Type (PTY) code.
     *
     * @return int - RDS PTY code.
@@ -2546,13 +2677,6 @@ public class FMRadioService extends Service
           mFMRxRDSData.setPrgmId(0);
           mFMRxRDSData.setPrgmType(0);
           mFMRxRDSData.setPrgmServices("");
-          mFMRxRDSData.setERadioText("");
-          mFMRxRDSData.setTagValue("", 1);
-          mFMRxRDSData.setTagValue("", 2);
-          mFMRxRDSData.setTagCode((byte)0, 1);
-          mFMRxRDSData.setTagCode((byte)0, 2);
-          Log.d(LOGTAG, "clear tags data");
-          FmSharedPreferences.clearTags();
        }
    }
 
@@ -2561,13 +2685,12 @@ public class FMRadioService extends Service
    {
       public void FmRxEvEnableReceiver() {
          Log.d(LOGTAG, "FmRxEvEnableReceiver");
-         mReceiver.setRawRdsGrpMask();
       }
       public void FmRxEvDisableReceiver()
       {
+         mFMOn = false;
          Log.d(LOGTAG, "FmRxEvDisableReceiver");
          mFMOn = false;
-         FmSharedPreferences.clearTags();
       }
       public void FmRxEvRadioReset()
       {
@@ -2629,9 +2752,10 @@ public class FMRadioService extends Service
             if(mReceiver != null) {
                clearStationInfo();
             }
+            mFMRxRDSData = null;
             if(mCallbacks != null)
             {
-               mCallbacks.onTuneStatusChanged();
+               mCallbacks.onTuneStatusChanged(frequency);
             }
             /* Update the frequency in the StatusBar's Notification */
             startNotification();
@@ -2713,9 +2837,7 @@ public class FMRadioService extends Service
             FmSharedPreferences.setTunedFrequency(frequency);
             //Log.d(LOGTAG, "Call mCallbacks.onSearchComplete");
             /* Since the Tuned Status changed, clear out the RDSData cached */
-            if(mReceiver != null) {
-               clearStationInfo();
-            }
+            mFMRxRDSData = null;
             if(mCallbacks != null)
             {
                mCallbacks.onSearchComplete();
@@ -2812,38 +2934,6 @@ public class FMRadioService extends Service
       {
          Log.d(LOGTAG, "FmRxEvRdsAfInfo");
       }
-      public void FmRxEvRTPlus()
-      {
-         int tag_nums;
-         Log.d(LOGTAG, "FmRxEvRTPlusInfo");
-         if (mReceiver != null) {
-             mFMRxRDSData = mReceiver.getRTPlusInfo();
-             tag_nums = mFMRxRDSData.getTagNums();
-             if (tag_nums >= 1) {
-                 Log.d(LOGTAG, "tag1 is: " + mFMRxRDSData.getTagCode(1) + "value: "
-                        + mFMRxRDSData.getTagValue(1));
-                 FmSharedPreferences.addTags(mFMRxRDSData.getTagCode(1), mFMRxRDSData.getTagValue(1));
-             }
-             if(tag_nums == 2) {
-                Log.d(LOGTAG, "tag2 is: " + mFMRxRDSData.getTagCode(2) + "value: "
-                      + mFMRxRDSData.getTagValue(2));
-                 FmSharedPreferences.addTags(mFMRxRDSData.getTagCode(2), mFMRxRDSData.getTagValue(2));
-             }
-         }
-      }
-      public void FmRxEvERTInfo()
-      {
-         Log.d(LOGTAG, "FmRxEvERTInfo");
-         try {
-             if (mReceiver != null) {
-                mFMRxRDSData = mReceiver.getERTInfo();
-                if(mCallbacks != null)
-                   mCallbacks.onExtenRadioTextChanged();
-             }
-         } catch (RemoteException e) {
-             e.printStackTrace();
-         }
-      }
       public void FmRxEvRdsPiMatchAvailable()
       {
          Log.d(LOGTAG, "FmRxEvRdsPiMatchAvailable");
@@ -2873,118 +2963,84 @@ public class FMRadioService extends Service
       return frequencyString;
    }
    public int getRssi() {
-      if (mReceiver != null)
-          return mReceiver.getRssi();
-      else
-          return Integer.MAX_VALUE;
+           return mReceiver.getRssi();
    }
-   public int getIoC() {
-      if (mReceiver != null)
-          return mReceiver.getIoverc();
-      else
-          return Integer.MAX_VALUE;
+   public int getIoC(){
+           return mReceiver.getIoverc();
    }
-   public int getIntDet() {
-      if (mReceiver != null)
-          return mReceiver.getIntDet();
-      else
-          return Integer.MAX_VALUE;
+   public int getIntDet(){
+           return mReceiver.getIntDet();
    }
-   public int getMpxDcc() {
-      if (mReceiver != null)
-          return mReceiver.getMpxDcc();
-      else
-          return Integer.MAX_VALUE;
+   public int getMpxDcc(){
+           return mReceiver.getMpxDcc();
    }
-   public void setHiLoInj(int inj) {
-      if (mReceiver != null)
-          mReceiver.setHiLoInj(inj);
+   public void setHiLoInj(int inj){
+           mReceiver.setHiLoInj(inj);
    }
    public int getSINR() {
-      if (mReceiver != null)
-          return mReceiver.getSINR();
-      else
-          return Integer.MAX_VALUE;
-   }
-   public boolean setSinrSamplesCnt(int samplesCnt) {
-      if(mReceiver != null)
-         return mReceiver.setSINRsamples(samplesCnt);
-      else
-         return false;
-   }
-   public boolean setSinrTh(int sinr) {
-      if(mReceiver != null)
-         return mReceiver.setSINRThreshold(sinr);
-      else
-         return false;
-   }
-   public boolean setIntfDetLowTh(int intfLowTh) {
-      if(mReceiver != null)
-         return mReceiver.setOnChannelThreshold(intfLowTh);
-      else
-         return false;
-   }
-   public boolean setIntfDetHighTh(int intfHighTh) {
-      if(mReceiver != null)
-         return mReceiver.setOffChannelThreshold(intfHighTh);
-      else
-         return false;
+           return mReceiver.getSINR();
    }
 
-   private void setAlarmSleepExpired (long duration) {
+   private void setAlarmSleepExpired(long duration){
        Intent i = new Intent(SLEEP_EXPIRED_ACTION);
-       AlarmManager am = (AlarmManager)getSystemService(Context.ALARM_SERVICE);
+       AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, 0);
-       Log.d(LOGTAG, "delayedStop called" + SystemClock.elapsedRealtime() + duration);
+       Log.d(LOGTAG,"delayedStop called"+SystemClock.elapsedRealtime() + duration);
        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + duration, pi);
    }
-   private void cancelAlarmSleepExpired() {
+
+   private void cancelAlarmSleepExpired(){
        Intent i = new Intent(SLEEP_EXPIRED_ACTION);
-       AlarmManager am = (AlarmManager)getSystemService(Context.ALARM_SERVICE);
+       AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, 0);
        am.cancel(pi);
    }
-   private void setAlarmRecordTimeout(long duration) {
+
+   private void setAlarmRecordTimeout(long duration){
        Intent i = new Intent(RECORD_EXPIRED_ACTION);
-       AlarmManager am = (AlarmManager)getSystemService(Context.ALARM_SERVICE);
+       AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, 0);
-       Log.d(LOGTAG, "delayedStop called" + SystemClock.elapsedRealtime() + duration);
+       Log.d(LOGTAG,"delayedStop called"+SystemClock.elapsedRealtime() + duration);
        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + duration, pi);
    }
-   private void cancelAlarmRecordTimeout() {
+
+   private void cancelAlarmRecordTimeout(){
        Intent i = new Intent(RECORD_EXPIRED_ACTION);
-       AlarmManager am = (AlarmManager)getSystemService(Context.ALARM_SERVICE);
+       AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, 0);
        am.cancel(pi);
    }
-   private void setAlarmDelayedServiceStop() {
+
+   private void setAlarmDelayedServiceStop(){
        Intent i = new Intent(SERVICE_DELAYED_STOP_ACTION);
-       AlarmManager am = (AlarmManager)getSystemService(Context.ALARM_SERVICE);
+       AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, 0);
        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + IDLE_DELAY, pi);
    }
-   private void cancelAlarmDealyedServiceStop() {
+
+   private void cancelAlarmDelayedServiceStop(){
        Intent i = new Intent(SERVICE_DELAYED_STOP_ACTION);
-       AlarmManager am = (AlarmManager)getSystemService(Context.ALARM_SERVICE);
+       AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, 0);
        am.cancel(pi);
    }
-   private void cancelAlarms() {
+
+   private void cancelAlarms(){
        cancelAlarmSleepExpired();
        cancelAlarmRecordTimeout();
-       cancelAlarmDealyedServiceStop();
+       cancelAlarmDelayedServiceStop();
    }
    //handling the sleep and record stop when FM App not in focus
    private void delayedStop(long duration, int nType) {
-       int whatId = (nType == STOP_SERVICE) ? STOPSERVICE_ONSLEEP: STOPRECORD_ONTIMEOUT;
-       if (nType == STOP_SERVICE)
+       int whatId = (nType == STOP_SERVICE) ? STOPSERVICE_ONSLEEP: STOPRECORD_ONTIMEOUT ;
+       if(nType == STOP_SERVICE)
            setAlarmSleepExpired(duration);
        else
            setAlarmRecordTimeout(duration);
    }
    private void cancelDelayedStop(int nType) {
-       int whatId = (nType == STOP_SERVICE) ? STOPSERVICE_ONSLEEP: STOPRECORD_ONTIMEOUT;
-       if (nType == STOP_SERVICE)
+       int whatId = (nType == STOP_SERVICE) ? STOPSERVICE_ONSLEEP: STOPRECORD_ONTIMEOUT ;
+       if(nType == STOP_SERVICE)
            cancelAlarmSleepExpired();
        else
            cancelAlarmRecordTimeout();

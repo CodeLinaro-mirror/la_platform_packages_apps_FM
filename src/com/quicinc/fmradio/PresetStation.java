@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2009, 2012, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -94,7 +94,7 @@ public class PresetStation
    }
 
    public void setName(String name){
-      if (!TextUtils.isEmpty(name))
+      if (!TextUtils.isEmpty(name) && !TextUtils.isEmpty(name.trim()))
       {
          mName = name;
       } else

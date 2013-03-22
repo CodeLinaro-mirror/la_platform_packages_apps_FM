@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009-2012, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2009-2012, Code Aurora Forum. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -8,7 +8,7 @@
  *        * Redistributions in binary form must reproduce the above copyright
  *            notice, this list of conditions and the following disclaimer in the
  *            documentation and/or other materials provided with the distribution.
- *        * Neither the name of The Linux Foundation nor
+ *        * Neither the name of Code Aurora nor
  *            the names of its contributors may be used to endorse or promote
  *            products derived from this software without specific prior written
  *            permission.
@@ -27,11 +27,11 @@
  */
 package com.quicinc.fmradio;
 
-import java.util.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ListIterator;
+import java.util.Locale;
 import java.util.Map;
 
 import android.content.Context;
@@ -39,6 +39,7 @@ import android.content.SharedPreferences;
 import android.hardware.fmradio.FmReceiver;
 import android.hardware.fmradio.FmConfig;
 import android.util.Log;
+import android.widget.Toast;
 
 public class FmSharedPreferences
 {
@@ -105,45 +106,17 @@ public class FmSharedPreferences
    //private static final String FMCONFIG_RDSSTD = "fmconfig_rdsstd";
    /* Storage key String */
    private static final String LAST_LIST_INDEX = "last_list_index";
-   public static final int MAX_NUM_TAG_TYPES = 64;
-   public static final int NUM_TAG_CATEGORY = 8;
-   public static final String []TAG_CATEGORIES = { "DUMMY", "ITEM", "INFO", "PROGRAMME",
-                                                      "INTERACTIVITY", "RFU", "PRIVATE_CLASSES",
-                                                      "DESCRIPTOR" };
-   public static final int [][]TAG_CATEGORY_RANGE  = { {0, 0}, {1, 11}, {12, 30},
-                                                         {31, 40}, {41, 53}, {54, 55},
-                                                         {56, 58}, {59, 63} };
-   public static final String []TAG_NAMES = { "DUMMY", "ITEM.TITLE", "ITEM.ALBUM", "ITEM.TRACKNUM",
-                                                  "ITEM.ARTIST", "ITEM.COMPOSITION", "ITEM.MOVEMENT",
-                                                  "ITEM.CONDUCTOR", "ITEM.COMPOSER", "ITEM.BAND", "ITEM.COMMENT",
-                                                  "ITEM.GENERE", "INFO.NEWS", "INFO.NEWS_LOCAL", "INFO.STOCK",
-                                                  "INFO.SPORT", "INFO.LOTTERY", "INFO.HOROSCOPE",
-                                                  "INFO.DAILY_DIVERSION", "INFO.HEALTH", "INFO.EVENT",
-                                                  "INFO.SCENE", "INFO.CINEMA", "INFO.TV", "INFO.DATE_TIME",
-                                                  "INFO.WEATHER", "INFO.TRAFFIC", "INFO.ALARM", "INFO.ADS",
-                                                  "INFO.URL", "INFO.OTHER", "PROGRAMME.STATIONNAME_SHORT",
-                                                  "PROGRAMME.NOW", "PROGRAMME.NEXT", "PROGRAMME.PART",
-                                                  "PROGRAMME.HOST", "PROGRAMME.EDITORIAL_STAFF",
-                                                  "PROGRAMME.FREQUENCY", "PROGRAMME.HOMEPAGE",
-                                                  "PROGRAMME.SUBCHANNEL", "PHONE.HOTLINE", "PHONE.STUDIO",
-                                                  "PHONE.OTHER", "SMS.STUDIO", "SMS.OTHER", "EMAIL.HOTLINE",
-                                                  "EMAIL.STUDIO", "EMAIL.OTHER", "MMS.OTHER", "CHAT",
-                                                  "CHAT.CENTRE", "VOTE.QUESTION", "VOTE.CENTRE", "RFU.1",
-                                                  "RFU.2", "PRIVATE.1", "PRIVATE.2", "PRIVATE.3",
-                                                  "PLACE", "APPOINTMENT", "IDENTIFIER", "PURCHASE", "GET_DATA" };
-
    private static final String PREF_LAST_TUNED_FREQUENCY = "last_frequency";
    private static final String LAST_RECORD_DURATION = "last_record_duration";
    private static String  LAST_AF_JUMP_VALUE = "last_af_jump_value";
+   private static final String AUDIO_OUTPUT_MODE = "audio_output_mode";
 
    private static Map<String, String> mNameMap = new HashMap<String, String>();
    private static List<PresetList> mListOfPlists = new ArrayList<PresetList>();
-   public static Set[] tagList = new TreeSet[FmSharedPreferences.MAX_NUM_TAG_TYPES];
-   public static int num_tags = 0;
    private static FmConfig mFMConfiguration;
 
    private static final String DEFAULT_NO_NAME = "";
-   private static final int DEFAULT_NO_FREQUENCY = 98100;
+   public static final int DEFAULT_NO_FREQUENCY = 98100;
    private static final int DEFAULT_NO_PTY = 0;
    private static final int DEFAULT_NO_STATIONID = 0;
    private static final int DEFAULT_NO_RDSSUP = 0;
@@ -154,7 +127,7 @@ public class FmSharedPreferences
    private static int mTunedFrequency = 98100;
    private static int mFrequencyBand_Stepsize = 200;
 
-   private static int mCountry=0;
+   private static int mCountry = REGIONAL_BAND_NORTH_AMERICA;
    /* true = Stereo and false = "force Mono" even if Station is transmitting a
     * Stereo signal
     */
@@ -333,25 +306,6 @@ public class FmSharedPreferences
          mListOfPlists.get(listIndex).addStation(station);
       }
    }
-   public static void addTags(int index, String s) {
-     if ((index >= 0) && (index <FmSharedPreferences.MAX_NUM_TAG_TYPES)) {
-          if(tagList[index] == null) {
-             tagList[index] = new TreeSet<String>();
-          }
-          if (tagList[index].add(s))
-              num_tags++;
-     }
-   }
-   public static void clearTags() {
-       for(int i = 0; i <FmSharedPreferences.MAX_NUM_TAG_TYPES; i++) {
-           if(tagList[i] != null) {
-              tagList[i].clear();
-              Log.d(LOGTAG, "cleared tags of type" + i);
-           }
-       }
-       num_tags = 0;
-   }
-
    /** Does "station" already exist in the Preset List indexed by "listIndex" */
    public static boolean sameStationExists(int listIndex, PresetStation station){
       boolean exists = false;
@@ -444,52 +398,57 @@ public class FmSharedPreferences
       mTunedFrequency = sp.getInt(PREF_LAST_TUNED_FREQUENCY, DEFAULT_NO_FREQUENCY);
       mRecordDuration = sp.getInt(LAST_RECORD_DURATION, RECORD_DUR_INDEX_0_VAL);
       mAFAutoSwitch = sp.getBoolean(LAST_AF_JUMP_VALUE, true);
+      mAudioOutputMode = sp.getBoolean(AUDIO_OUTPUT_MODE, true);
+     /* Reset the Lists before reading the preferences */
+      mListOfPlists.clear();
 
       int num_lists = sp.getInt(LIST_NUM, 1);
-      if (mListOfPlists.size() == 0) {
-
-         for (int listIter = 0; listIter < num_lists; listIter++)
+      for (int listIter = 0; listIter < num_lists; listIter++)
+      {
+         String listName = sp.getString(LIST_NAME + listIter, "FM - " + (listIter+1));
+         int numStations = sp.getInt(STATION_NUM + listIter, 1);
+         if (listIter == 0)
          {
-             String listName = sp.getString(LIST_NAME + listIter, "FM - " + (listIter+1));
-             int numStations = sp.getInt(STATION_NUM + listIter, 1);
-             if (listIter == 0)
-             {
-                 createFirstPresetList(listName);
-             } else
-             {
-                 createPresetList(listName);
-             }
+            createFirstPresetList(listName);
+         } else
+         {
+            createPresetList(listName);
+         }
 
-             PresetList curList = mListOfPlists.get(listIter);
-             for (int stationIter = 0; stationIter < numStations; stationIter++)
-             {
-                  String stationName = sp.getString(STATION_NAME + listIter + "x" + stationIter,
-                                                      DEFAULT_NO_NAME);
-                  int stationFreq = sp.getInt(STATION_FREQUENCY + listIter + "x" + stationIter,
-                                                   DEFAULT_NO_FREQUENCY);
-                  PresetStation station = curList.addStation(stationName, stationFreq);
+         PresetList curList = mListOfPlists.get(listIter);
+         for (int stationIter = 0; stationIter < numStations; stationIter++)
+         {
+            String stationName = sp.getString(STATION_NAME + listIter + "x" + stationIter,
+                                              DEFAULT_NO_NAME);
+            int stationFreq = sp.getInt(STATION_FREQUENCY + listIter + "x" + stationIter,
+                                        DEFAULT_NO_FREQUENCY);
+            PresetStation station = curList.addStation(stationName, stationFreq);
 
-                  int stationId = sp.getInt(STATION_ID + listIter + "x" + stationIter,
-                                              DEFAULT_NO_STATIONID);
-                  station.setPI(stationId);
+            int stationId = sp.getInt(STATION_ID + listIter + "x" + stationIter, DEFAULT_NO_STATIONID);
+            station.setPI(stationId);
 
-                  int pty = sp.getInt(STATION_PTY + listIter + "x" + stationIter, DEFAULT_NO_PTY);
-                  station.setPty(pty);
+            int pty = sp.getInt(STATION_PTY + listIter + "x" + stationIter, DEFAULT_NO_PTY);
+            station.setPty(pty);
 
-                  int rdsSupported = sp.getInt(STATION_RDS + listIter + "x" + stationIter,
-                                                 DEFAULT_NO_RDSSUP);
-                  if (rdsSupported != 0)
-                  {
-                      station.setRDSSupported(true);
-                  } else
-                  {
-                      station.setRDSSupported(false);
-                  }
-             }
+            int rdsSupported = sp.getInt(STATION_RDS + listIter + "x" + stationIter,
+                                         DEFAULT_NO_RDSSUP);
+            if (rdsSupported != 0)
+            {
+               station.setRDSSupported(true);
+            } else
+            {
+               station.setRDSSupported(false);
+            }
+
          }
       }
+
       /* Load Configuration */
-      setCountry(sp.getInt(FMCONFIG_COUNTRY, 0));
+      if(Locale.getDefault().equals(Locale.CHINA)){
+          setCountry(sp.getInt(FMCONFIG_COUNTRY, REGIONAL_BAND_CHINA));
+      }else{
+         setCountry(sp.getInt(FMCONFIG_COUNTRY, REGIONAL_BAND_NORTH_AMERICA));
+      }
       /* Last list the user was navigating */
       mListIndex = sp.getInt(LAST_LIST_INDEX, 0);
       if(mListIndex >= num_lists)
@@ -546,19 +505,28 @@ public class FmSharedPreferences
       ed.putInt(FMCONFIG_COUNTRY, mCountry);
       ed.putInt(LAST_RECORD_DURATION, mRecordDuration);
       ed.putBoolean(LAST_AF_JUMP_VALUE, mAFAutoSwitch);
+      ed.putBoolean(AUDIO_OUTPUT_MODE, mAudioOutputMode);
       ed.commit();
    }
 
    public static void SetDefaults() {
       mListIndex=0;
       mListOfPlists.clear();
-      setCountry(REGIONAL_BAND_NORTH_AMERICA);
       setRadioBand(0);
       setChSpacing(0);
       setEmphasis(0);
       setRdsStd(0);
-      mFMConfiguration.setLowerLimit(87500);
-      mFMConfiguration.setUpperLimit(107900);
+      //China
+      if(Locale.getDefault().equals(Locale.CHINA)){
+          mFMConfiguration.setLowerLimit(87000);
+          mFMConfiguration.setUpperLimit(107900);
+          setCountry(REGIONAL_BAND_CHINA);
+      //Others set north America.
+      }else{
+          mFMConfiguration.setLowerLimit(87500);
+          mFMConfiguration.setUpperLimit(107900);
+          setCountry(REGIONAL_BAND_NORTH_AMERICA);
+      }
    }
 
    public static void removeStationList(int listIndex) {
@@ -759,6 +727,10 @@ public class FmSharedPreferences
    public static int getLowerLimit()
    {
       return mFMConfiguration.getLowerLimit();
+   }
+
+   public static int getFrequencyStepSize(){
+       return mFrequencyBand_Stepsize;
    }
 
    public static void setLowerLimit(int lowLimit){

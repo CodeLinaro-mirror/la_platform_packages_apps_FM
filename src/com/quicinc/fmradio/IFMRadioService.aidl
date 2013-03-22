@@ -48,10 +48,5 @@ interface IFMRadioService
     void delayedStop(long nDuration, int nType);
     void cancelDelayedStop (int nType);
     void requestFocus();
-    boolean setSinrSamplesCnt(int samplesCnt);
-    boolean setSinrTh(int sinr);
-    boolean setIntfDetLowTh(int intfLowTh);
-    boolean setIntfDetHighTh(int intfHighTh);
-    String getExtenRadioText();
 }
 
