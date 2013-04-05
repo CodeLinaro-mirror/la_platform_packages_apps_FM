@@ -52,7 +52,7 @@ import android.widget.TableLayout;
 import android.widget.TableRow;
 import android.widget.TextView;
 import android.widget.AdapterView.OnItemSelectedListener;
-import android.hardware.fmradio.FmReceiver;
+import qcom.fmradio.FmReceiver;
 import android.os.SystemProperties;
 
 import java.io.FileNotFoundException;

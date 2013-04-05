@@ -61,10 +61,10 @@ import android.widget.Toast;
 import android.view.KeyEvent;
 import android.os.SystemProperties;
 
-import android.hardware.fmradio.FmReceiver;
-import android.hardware.fmradio.FmRxEvCallbacksAdaptor;
-import android.hardware.fmradio.FmRxRdsData;
-import android.hardware.fmradio.FmConfig;
+import qcom.fmradio.FmReceiver;
+import qcom.fmradio.FmRxEvCallbacksAdaptor;
+import qcom.fmradio.FmRxRdsData;
+import qcom.fmradio.FmConfig;
 import android.net.Uri;
 import android.content.res.Resources;
 import java.util.Date;

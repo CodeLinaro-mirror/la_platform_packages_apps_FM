@@ -36,8 +36,8 @@ import java.util.Map;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.hardware.fmradio.FmReceiver;
-import android.hardware.fmradio.FmConfig;
+import qcom.fmradio.FmReceiver;
+import qcom.fmradio.FmConfig;
 import android.util.Log;
 
 public class FmSharedPreferences
