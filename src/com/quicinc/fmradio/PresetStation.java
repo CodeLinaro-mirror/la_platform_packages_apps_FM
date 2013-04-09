@@ -28,7 +28,7 @@
 
 package com.quicinc.fmradio;
 
-import android.hardware.fmradio.FmReceiver;
+import qcom.fmradio.FmReceiver;
 
 import android.text.TextUtils;
 //import android.util.Log;

@@ -72,7 +72,7 @@ import com.quicinc.utils.FrequencyPicker;
 import com.quicinc.utils.FrequencyPickerDialog;
 import android.content.ServiceConnection;
 
-import android.hardware.fmradio.FmConfig;
+import qcom.fmradio.FmConfig;
 import android.os.ServiceManager;
 
 public class FMTransmitterActivity extends Activity {

@@ -17,7 +17,8 @@ LOCAL_SRC_FILES +=  $(call all-java-files-under, src/com/quicinc/utils)
 endif
 LOCAL_PACKAGE_NAME := FM
 LOCAL_CERTIFICATE := platform
-
+LOCAL_JNI_SHARED_LIBRARIES := libqcomfm_jni
+LOCAL_JAVA_LIBRARIES := qcom.fmradio
 include $(BUILD_PACKAGE)
 
 endif

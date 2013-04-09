@@ -54,12 +54,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.BroadcastReceiver;
 
-import android.hardware.fmradio.FmReceiver;
-import android.hardware.fmradio.FmTransmitter;
-import android.hardware.fmradio.FmRxEvCallbacksAdaptor;
-import android.hardware.fmradio.FmTransmitterCallbacksAdaptor;
-import android.hardware.fmradio.FmRxRdsData;
-import android.hardware.fmradio.FmConfig;
+import qcom.fmradio.FmReceiver;
+import qcom.fmradio.FmTransmitter;
+import qcom.fmradio.FmRxEvCallbacksAdaptor;
+import qcom.fmradio.FmTransmitterCallbacksAdaptor;
+import qcom.fmradio.FmRxRdsData;
+import qcom.fmradio.FmConfig;
 import com.quicinc.utils.A2dpDeviceStatus;
 
 /**

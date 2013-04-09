@@ -24,8 +24,8 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.hardware.fmradio.FmConfig;
-import android.hardware.fmradio.FmReceiver;
+import qcom.fmradio.FmConfig;
+import qcom.fmradio.FmReceiver;
 
 import com.quicinc.fmradio.R;
 import com.quicinc.utils.FrequencyPicker.OnFrequencyChangedListener;
