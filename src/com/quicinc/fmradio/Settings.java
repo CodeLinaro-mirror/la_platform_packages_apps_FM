@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009-2012, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2009-2012, Code Aurora Forum. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -8,7 +8,7 @@
  *        * Redistributions in binary form must reproduce the above copyright
  *            notice, this list of conditions and the following disclaimer in the
  *            documentation and/or other materials provided with the distribution.
- *        * Neither the name of The Linux Foundation nor
+ *        * Neither the name of Code Aurora nor
  *            the names of its contributors may be used to endorse or promote
  *            products derived from this software without specific prior written
  *            permission.
@@ -28,9 +28,14 @@
 
 package com.quicinc.fmradio;
 
+import java.util.Locale;
+
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.content.Intent;
@@ -68,7 +73,26 @@ public class Settings extends PreferenceActivity implements
 
         private FmSharedPreferences mPrefs = null;
         private boolean mRxMode = false;
+        //whether is the first headset plug event
+        private boolean isFirst = true;
 
+    private BroadcastReceiver mReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent.getAction().equals(Intent.ACTION_HEADSET_PLUG)) {
+                //ignore the first headset event when start up
+                if(isFirst){
+                    isFirst = false;
+                    return;
+                }
+                if (FMRadio.isHeadsetPlugOut(intent)) {
+                    finish();
+                }
+            } else if (FMRadio.isFmOff(intent)) {
+                finish();
+            }
+        }
+    };
         @Override
         protected void onCreate(Bundle savedInstanceState) {
                 super.onCreate(savedInstanceState);
@@ -80,6 +104,11 @@ public class Settings extends PreferenceActivity implements
                 if (mPrefs != null) {
                         setPreferenceScreen(createPreferenceHierarchy());
                 }
+
+                IntentFilter filter = new IntentFilter();
+                filter.addAction(Intent.ACTION_HEADSET_PLUG);
+                filter.addAction(FMRadio.ACTION_EXIT_FM);
+                registerReceiver(mReceiver, filter);
         }
 
         private PreferenceScreen createPreferenceHierarchy() {
@@ -187,10 +216,6 @@ public class Settings extends PreferenceActivity implements
          }
                 }
 
-                // Add a new category
-                PreferenceCategory prefCat = new PreferenceCategory(this);
-                root.addPreference(prefCat);
-
                 mRestoreDefaultPreference = new Preference(this);
                 mRestoreDefaultPreference
                                 .setTitle(R.string.settings_revert_defaults_title);
@@ -228,6 +253,10 @@ public class Settings extends PreferenceActivity implements
                         FMTransmitterActivity.fmConfigure();
                         if (curList != null) {
                            curList.clear();
+                           SharedPreferences sp = getSharedPreferences(FMRadio.SCAN_STATION_PREFS_NAME,0);
+                           SharedPreferences.Editor editor = sp.edit();
+                           editor.clear();
+                           editor.commit();
                         }
                 } else {
                         if (mRxMode) {
@@ -323,6 +352,10 @@ public class Settings extends PreferenceActivity implements
                                                         Intent data = new Intent(
                                                                         RESTORE_FACTORY_DEFAULT_ACTION);
                                                         setResult(RESULT_OK, data);
+                                                        SharedPreferences sp = getSharedPreferences(FMRadio.SCAN_STATION_PREFS_NAME,0);
+                                                        SharedPreferences.Editor editor = sp.edit();
+                                                        editor.clear();
+                                                        editor.commit();
                                                         restoreSettingsDefault();
                                                         finish();
                                                 }
@@ -339,25 +372,35 @@ public class Settings extends PreferenceActivity implements
                 return null;
         }
 
-        private void restoreSettingsDefault() {
-                if (mPrefs != null) {
-                        mBandPreference.setValueIndex(0);
-                        if (mRxMode) {
-                                mAudioPreference.setValueIndex(0);
-            if(FMRadio.RECORDING_ENABLE)
-            {
-               mRecordDurPreference.setValueIndex(0);
+    private void restoreSettingsDefault() {
+        if (mPrefs != null) {
+            if (Locale.getDefault().equals(Locale.CHINA)) {
+                mBandPreference
+                        .setValueIndex(FmSharedPreferences.REGIONAL_BAND_CHINA);
+            } else {
+                mBandPreference
+                        .setValueIndex(FmSharedPreferences.REGIONAL_BAND_NORTH_AMERICA);
             }
-                                mAfPref.setChecked(false);
-                                FmSharedPreferences.SetDefaults();
-                        }
-                        else
-                        {
-                                FmSharedPreferences.setCountry(FmSharedPreferences.REGIONAL_BAND_NORTH_AMERICA);
-                        }
-                        mPrefs.Save();
-             }
+            if (mRxMode) {
+                mAudioPreference.setValueIndex(0);
+                if (FMRadio.RECORDING_ENABLE) {
+                    mRecordDurPreference.setValueIndex(0);
+                }
+                mAfPref.setChecked(true);
+                FmSharedPreferences.SetDefaults();
+            } else {
+                if (Locale.getDefault().equals(Locale.CHINA)) {
+                    FmSharedPreferences
+                    .setCountry(FmSharedPreferences.REGIONAL_BAND_CHINA);
+                }else{
+                    FmSharedPreferences
+                    .setCountry(FmSharedPreferences.REGIONAL_BAND_NORTH_AMERICA);
+                }
+
+            }
+            mPrefs.Save();
         }
+    }
 
         @Override
         protected void onResume() {
@@ -383,6 +426,12 @@ public class Settings extends PreferenceActivity implements
                 if (sharedPreferences != null) {
                    sharedPreferences.unregisterOnSharedPreferenceChangeListener(this);
                 }
+        }
+
+        @Override
+        protected void onDestroy() {
+            unregisterReceiver(mReceiver);
+            super.onDestroy();
         }
 
 }

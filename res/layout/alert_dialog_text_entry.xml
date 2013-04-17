@@ -38,7 +38,7 @@
         android:layout_marginLeft="20dp"
         android:layout_marginRight="20dp"
         android:scrollHorizontally="true"
-        android:hint="Enter a name"
+        android:hint="@string/dialog_presetlist_rename_title"
         android:singleLine="true"
         android:inputType="text"
         android:autoText="false"

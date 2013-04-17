@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2012, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2011-2012, Code Aurora Forum. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -8,7 +8,7 @@
  *        * Redistributions in binary form must reproduce the above copyright
  *            notice, this list of conditions and the following disclaimer in the
  *            documentation and/or other materials provided with the distribution.
- *        * Neither the name of The Linux Foundation nor
+ *        * Neither the name of Code Aurora nor
  *            the names of its contributors may be used to endorse or promote
  *            products derived from this software without specific prior written
  *            permission.
@@ -147,9 +147,7 @@ public class FMStats extends Activity  {
     boolean mTestRunning = false;
     FmRfItemSelectedListener mSpinFmRfListener = new FmRfItemSelectedListener();
     RfCfgItemSelectedListener mSpinRfCfgListener = new RfCfgItemSelectedListener();
-    CfgRfItemSelectedListener1 mSpinCfgRfListener1 = null;
-    CfgRfItemSelectedListener2 mSpinCfgRfListener2 = null;
-
+    CfgRfItemSelectedListener mSpinCfgRfListener = new CfgRfItemSelectedListener();
 
     int  mTestSelected = 0;
     boolean mIsSearching = false;
@@ -180,8 +178,6 @@ public class FMStats extends Activity  {
     ArrayAdapter<CharSequence> adaptRfCfg;
     ArrayAdapter<CharSequence> adaptFmRf;
 
-    private static boolean mIsTransportSMD = false;
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -196,18 +192,9 @@ public class FMStats extends Activity  {
            spinOptionFmRf.setOnItemSelectedListener(mSpinFmRfListener);
         }
 
-        checkTransportLayer();
-        if (!isTransportLayerSMD()) {
-            mSpinCfgRfListener1 = new CfgRfItemSelectedListener1();
-            adaptCfgRf = ArrayAdapter.createFromResource(
-                           this, R.array.cfg_rf1,
-                           android.R.layout.simple_spinner_item);
-        } else {
-            mSpinCfgRfListener2 = new CfgRfItemSelectedListener2();
-            adaptCfgRf = ArrayAdapter.createFromResource(
-                           this, R.array.cfg_rf2,
-                           android.R.layout.simple_spinner_item);
-        }
+        adaptCfgRf = ArrayAdapter.createFromResource(
+            this, R.array.cfg_rf, android.R.layout.simple_spinner_item);
+
         adaptRfCfg = ArrayAdapter.createFromResource(
             this, R.array.rf_cfg, android.R.layout.simple_spinner_item);
 
@@ -302,15 +289,16 @@ public class FMStats extends Activity  {
 
               if(SEARCH_TEST == mTestSelected )
               {
-                 try {
-                      mService.cancelSearch();
+                  try {
+                     mService.cancelSearch();
                  } catch (RemoteException e) {
-                      e.printStackTrace();
+                     e.printStackTrace();
                  }
               }
           }
-       }
-    };
+
+          }
+       };
 
    private void clearPreviousTestResults()
    {
@@ -365,12 +353,11 @@ public class FMStats extends Activity  {
                 if (pbar != null) {
                    pbar.setVisibility(View.INVISIBLE);
                 }
+                ArrayAdapter<CharSequence> adaptCfgRf = ArrayAdapter.createFromResource(
+                    this, R.array.cfg_rf, android.R.layout.simple_spinner_item);
                 adaptCfgRf.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                 spinOptionFmRf.setAdapter(adaptCfgRf);
-                if(isTransportLayerSMD())
-                   spinOptionFmRf.setOnItemSelectedListener(mSpinCfgRfListener2);
-                else
-                   spinOptionFmRf.setOnItemSelectedListener(mSpinCfgRfListener1);
+                spinOptionFmRf.setOnItemSelectedListener(mSpinCfgRfListener);
                 break;
             case 2:
                 txtbox1 = (EditText) findViewById(R.id.txtbox1);
@@ -385,6 +372,8 @@ public class FMStats extends Activity  {
                 if (SetButton != null) {
                    SetButton.setVisibility(View.INVISIBLE);
                 }
+                ArrayAdapter<CharSequence> adaptRfCfg = ArrayAdapter.createFromResource(
+                    this, R.array.rf_cfg, android.R.layout.simple_spinner_item);
                 adaptRfCfg.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                 spinOptionFmRf.setAdapter(adaptRfCfg);
                 spinOptionFmRf.setOnItemSelectedListener(mSpinRfCfgListener);
@@ -392,124 +381,29 @@ public class FMStats extends Activity  {
         }
     }
 
-    private View.OnClickListener mOnSetRmssitListener = new View.OnClickListener() {
+private View.OnClickListener mOnSetRmssitListener = new View.OnClickListener() {
        public void onClick(View v) {
           String a;
           a =  txtbox1.getText().toString();
-          try {
-               int rdel = Integer.parseInt(a);
-               Log.d(LOGTAG, "Value of RMSSI DELTA is : " + rdel);
-               mReceiver.setRmssiDel(rdel);
-          } catch (NumberFormatException e) {
-               Log.e(LOGTAG, "Value entered is not in correct format: " + a);
-               txtbox1.setText("");
-          } catch (NullPointerException e) {
-               e.printStackTrace();
+          int rdel = Integer.parseInt(a);
+          Log.e(LOGTAG, "Value of RMSSI DELTA is : " + rdel);
+          mReceiver.setRmssiDel(rdel);
           }
-       }
-    };
+       };
 
-    private View.OnClickListener mOnSetSigThListener = new View.OnClickListener() {
+private View.OnClickListener mOnSetSigThListener = new View.OnClickListener() {
        public void onClick(View v) {
           String a;
           a =  txtbox1.getText().toString();
-          try {
-              int rdel = Integer.parseInt(a);
-              Log.d(LOGTAG, "Value of Signal Th. is : " + rdel);
-              mReceiver.setSignalThreshold(rdel);
-          } catch (NumberFormatException e) {
-              Log.e(LOGTAG, "Value entered is not in correct format: " + a);
-              txtbox1.setText("");
-          } catch (NullPointerException e) {
-              e.printStackTrace();
+          int rdel = Integer.parseInt(a);
+          Log.e(LOGTAG, "Value of Signal Th. is : " + rdel);
+          mReceiver.setSignalThreshold(rdel);
           }
-      }
-    };
+       };
 
-    private View.OnClickListener mOnSetSinrSmplCntListener  = new View.OnClickListener() {
-       public void onClick(View v) {
-          String a;
-          a =  txtbox1.getText().toString();
-          try {
-              int rdel = Integer.parseInt(a);
-              Log.d(LOGTAG, "Value of Sinr Samples count is : " + rdel);
-              if(mService != null) {
-                 try {
-                     mService.setSinrSamplesCnt(rdel);
-                 } catch (RemoteException e) {
-                     e.printStackTrace();
-                 }
-              }
-          } catch (NumberFormatException e) {
-              Log.e(LOGTAG, "Value entered is not in correct format: " + a);
-              txtbox1.setText("");
-          }
-      }
-    };
-    private View.OnClickListener mOnSetSinrThListener = new View.OnClickListener() {
-       public void onClick(View v) {
-          String a;
-          a =  txtbox1.getText().toString();
-          try {
-              int rdel = Integer.parseInt(a);
-              Log.d(LOGTAG, "Value of Sinr Th is : " + rdel);
-              if(mService != null) {
-                 try {
-                     mService.setSinrTh(rdel);
-                 } catch (RemoteException e) {
-                     e.printStackTrace();
-                 }
-              }
-          } catch (NumberFormatException e) {
-              Log.e(LOGTAG, "Value entered is not in correct format: " + a);
-              txtbox1.setText("");
-          }
-      }
-    };
-    private View.OnClickListener mOnSetIntfLowThListener = new View.OnClickListener() {
-       public void onClick(View v) {
-          String a;
-          a =  txtbox1.getText().toString();
-          try {
-              int rdel = Integer.parseInt(a);
-              Log.d(LOGTAG, "Value of Intf Det Low Th is : " + rdel);
-              if(mService != null) {
-                 try {
-                     mService.setIntfDetLowTh(rdel);
-                 } catch (RemoteException e) {
-                     e.printStackTrace();
-                 }
-              }
-          } catch (NumberFormatException e) {
-              Log.e(LOGTAG, "Value entered is not in correct format: " + a);
-              txtbox1.setText("");
-          }
-      }
-    };
-    private View.OnClickListener mOnSetIntfHighThListener = new View.OnClickListener() {
-       public void onClick(View v) {
-          String a;
-          a =  txtbox1.getText().toString();
-          try {
-              int rdel = Integer.parseInt(a);
-              Log.d(LOGTAG, "Value of Intf Det Low Th is : " + rdel);
-              if(mService != null) {
-                 try {
-                     mService.setIntfDetHighTh(rdel);
-                 } catch (RemoteException e) {
-                     e.printStackTrace();
-                 }
-              }
-          } catch (NumberFormatException e) {
-              Log.e(LOGTAG, "Value entered is not in correct format : " + a);
-              txtbox1.setText("");
-          }
-       }
-    };
-
-    public class CfgRfItemSelectedListener1 implements OnItemSelectedListener {
+public class CfgRfItemSelectedListener implements OnItemSelectedListener {
         public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-            Log.d("Table","onItemSelected is hit with " + pos);
+            Log.d("Table","onItemSelected is hit with "+pos);
             txtbox1 = (EditText) findViewById(R.id.txtbox1);
             tv1 = (TextView) findViewById(R.id.label);
             Button SetButton = (Button)findViewById(R.id.Setbutton);
@@ -543,7 +437,7 @@ public class FMStats extends Activity  {
                     if (SetButton != null) {
                        SetButton.setText(R.string.set_sigth);
                        SetButton.setVisibility(View.VISIBLE);
-                       SetButton.setOnClickListener(mOnSetSigThListener);
+                       SetButton.setOnClickListener(mOnSetRmssitListener);
                     }
                     break;
                 case 2:
@@ -566,99 +460,6 @@ public class FMStats extends Activity  {
             }
         }
 
-        public void onNothingSelected(AdapterView<?> parent) {
-            // Do Nothing
-        }
-    }
-
-    public class CfgRfItemSelectedListener2 implements OnItemSelectedListener {
-        public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-            Log.d("Table","onItemSelected is hit with " + pos);
-            txtbox1 = (EditText) findViewById(R.id.txtbox1);
-            tv1 = (TextView) findViewById(R.id.label);
-            Button SetButton = (Button)findViewById(R.id.Setbutton);
-            tLayout.setVisibility(View.INVISIBLE);
-            switch(pos)
-            {
-                case 0:
-                    if (txtbox1 != null) {
-                       txtbox1.setText(R.string.type_rd);
-                       txtbox1.setVisibility(View.VISIBLE);
-                    }
-                    if (tv1 != null) {
-                       tv1.setText(R.string.enter_SinrSmplsCnt);
-                       tv1.setVisibility(View.VISIBLE);
-                    }
-                    if (SetButton != null) {
-                       SetButton.setText(R.string.set_SinrSmplsCnt);
-                       SetButton.setVisibility(View.VISIBLE);
-                       SetButton.setOnClickListener(mOnSetSinrSmplCntListener);
-                    }
-                    break;
-                case 1:
-                    if (txtbox1 != null) {
-                       txtbox1.setText(R.string.type_rd);
-                       txtbox1.setVisibility(View.VISIBLE);
-                    }
-                    if (tv1 != null) {
-                       tv1.setText(R.string.enter_SinrTh);
-                       tv1.setVisibility(View.VISIBLE);
-                    }
-                    if (SetButton != null) {
-                       SetButton.setText(R.string.set_SinrTh);
-                       SetButton.setVisibility(View.VISIBLE);
-                       SetButton.setOnClickListener(mOnSetSinrThListener);
-                    }
-                    break;
-                case 2:
-                    if (txtbox1 != null) {
-                       txtbox1.setText(R.string.type_rd);
-                       txtbox1.setVisibility(View.VISIBLE);
-                    }
-                    if (tv1 != null) {
-                       tv1.setText(R.string.enter_IntfLowTh);
-                       tv1.setVisibility(View.VISIBLE);
-                    }
-                    if (SetButton != null) {
-                       SetButton.setText(R.string.set_IntfLowTh);
-                       SetButton.setVisibility(View.VISIBLE);
-                       SetButton.setOnClickListener(mOnSetIntfLowThListener);
-                    }
-                    break;
-                case 3:
-                    if (txtbox1 != null) {
-                       txtbox1.setText(R.string.type_rd);
-                       txtbox1.setVisibility(View.VISIBLE);
-                    }
-                    if (tv1 != null) {
-                       tv1.setText(R.string.enter_IntfHighTh);
-                       tv1.setVisibility(View.VISIBLE);
-                    }
-                    if (SetButton != null) {
-                       SetButton.setText(R.string.set_IntfHighTh);
-                       SetButton.setVisibility(View.VISIBLE);
-                       SetButton.setOnClickListener(mOnSetIntfHighThListener);
-                    }
-                    break;
-                case 4:
-                    tLayout.removeAllViewsInLayout();
-                    mNewRowIds = NEW_ROW_ID;
-                    tLayout.setVisibility(View.VISIBLE);
-                    if (txtbox1 != null) {
-                       txtbox1.setVisibility(View.INVISIBLE);
-                    }
-                    if (tv1 != null) {
-                       tv1.setVisibility(View.INVISIBLE);
-                    }
-                    if (SetButton != null) {
-                       SetButton.setVisibility(View.INVISIBLE);
-                    }
-                    adaptRfCfg.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-                    spinOptionFmRf.setAdapter(adaptRfCfg);
-                    spinOptionFmRf.setOnItemSelectedListener(mSpinRfCfgListener);
-                    break;
-            }
-        }
         public void onNothingSelected(AdapterView<?> parent) {
             // Do Nothing
         }
@@ -668,8 +469,6 @@ public class FMStats extends Activity  {
         public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
             Log.d("Table","onItemSelected is hit with "+pos);
             tLayout.setVisibility(View.INVISIBLE);
-            if (mTestRunning)
-                stopCurTest();
             switch(pos)
             {
                 case 0:
@@ -698,10 +497,7 @@ public class FMStats extends Activity  {
                     }
                     adaptCfgRf.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                     spinOptionFmRf.setAdapter(adaptCfgRf);
-                    if(isTransportLayerSMD())
-                       spinOptionFmRf.setOnItemSelectedListener(mSpinCfgRfListener2);
-                    else
-                       spinOptionFmRf.setOnItemSelectedListener(mSpinCfgRfListener1);
+                    spinOptionFmRf.setOnItemSelectedListener(mSpinCfgRfListener);
                     break;
             }
         }
@@ -723,16 +519,7 @@ public class FMStats extends Activity  {
             // Do Nothing
         }
     }
-    private void checkTransportLayer() {
-        String transportLayer = "";
 
-        transportLayer = SystemProperties.get("ro.qualcomm.bt.hci_transport");
-        if(transportLayer.equals("smd"))
-           mIsTransportSMD = true;
-    }
-    private boolean isTransportLayerSMD() {
-        return mIsTransportSMD;
-    }
     private void createResult(Result aRes) {
         // Get the TableLayout
         TableLayout tl = (TableLayout) findViewById(R.id.maintable);
@@ -767,7 +554,7 @@ public class FMStats extends Activity  {
         colIoC.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         colIoC.setWidth(width/4);
         tr2.addView(colIoC);
-        if(isTransportLayerSMD())
+        if("smd".equals(SystemProperties.get("ro.qualcomm.bt.hci_transport")))
         {
              TextView colSINR = new TextView(getApplicationContext());
              colSINR.setText(aRes.getSINR());
@@ -795,7 +582,7 @@ public class FMStats extends Activity  {
                  tempStr.append(String.format("%10s", aRes.getRSSI()));
                  tempStr.append(String.format("%10s", aRes.getIoC()));
                  tempStr.append(String.format("%10s", aRes.getIntDet()));
-                 if(isTransportLayerSMD())
+                 if("smd".equals(SystemProperties.get("ro.qualcomm.bt.hci_transport")))
                  {
                     tempStr.append(String.format("%10s", aRes.getSINR()));
                  } else
@@ -836,9 +623,8 @@ public class FMStats extends Activity  {
                 int freq = FmSharedPreferences.getTunedFrequency();
                 Result res = GetFMStatsForFreq(freq);
                 createResult(mColumnHeader);
-                if(res != null)
-                   createResult(res);
-                 mTestRunning = false;
+                createResult(res);
+                mTestRunning = false;
                 break;
             case CUR_MULTI_TEST:
                 /*Set it to ready to Stop*/
@@ -867,7 +653,7 @@ public class FMStats extends Activity  {
             case SEARCH_TEST:
                 try {
                     Log.d(LOGTAG, "start scanning\n");
-                    if(isTransportLayerSMD()) {
+                    if("smd".equals(SystemProperties.get("ro.qualcomm.bt.hci_transport"))) {
                          Log.d(LOGTAG,"Scanning with 0 scan time");
                          if (mReceiver != null)
                               mIsSearching = mReceiver.searchStations(FmReceiver.FM_RX_SRCH_MODE_SCAN,
@@ -918,7 +704,7 @@ public class FMStats extends Activity  {
             20 times*/
             int freq = FmSharedPreferences.getTunedFrequency();
 
-            for (int i = 0; i < 20; i++)
+            for (int i=0; i<20; i++)
             {
                 try
                 {
@@ -926,9 +712,8 @@ public class FMStats extends Activity  {
                     Message updateUI = new Message();
                     updateUI.what = STATUS_UPDATE;
                     updateUI.obj = (Object)GetFMStatsForFreq(freq);
-                    if (updateUI.obj == null)
-                        break;
                     mUIUpdateHandlerHandler.sendMessage(updateUI);
+
 		} catch (InterruptedException e)
 		{
 			/*break the loop*/
@@ -979,51 +764,45 @@ public class FMStats extends Activity  {
         {
             mMultiUpdateThread.start();
         }
+
     }
 
     /* Thread processing */
     private Runnable getSweepResults = new Runnable() {
        public void run() {
-            for (int i = mBand.lFreq; (i <= mBand.hFreq) && (mService != null);
-                                                            i += mBand.Spacing)
+            for (int i = mBand.lFreq; i<= mBand.hFreq; i += mBand.Spacing)
             {
-                 try {
-                      if (!mService.tune(i)) {
-                          Log.e(LOGTAG, "tune failed");
-                          break;
-                      }
-                      mSync = new Band();
-                      synchronized(mSync) {
-                         mSync.wait(); //wait till notified
-                      }
-                      mSync = null;
-                      Message updateUI = new Message();
-                      updateUI.what = STATUS_UPDATE;
-                      updateUI.obj = (Object)GetFMStatsForFreq(i);
-                      if (updateUI.obj == null) {
-                          break;
-                      } else {
-                          mUIUpdateHandlerHandler.sendMessage(updateUI);
-                          Log.d(LOGTAG,"highFerq is "+mBand.hFreq);
-                      }
-                 }
+                    try {
+                        mService.tune(i);
+                        mSync = new Band();
+                        synchronized(mSync) {
+                            mSync.wait(); //wait till notified
+                        }
+                        mSync = null;
+
+                    Message updateUI = new Message();
+                    updateUI.what = STATUS_UPDATE;
+                    updateUI.obj = (Object)GetFMStatsForFreq(i);;
+                    mUIUpdateHandlerHandler.sendMessage(updateUI);
+                    Log.d(LOGTAG,"highFerq is "+mBand.hFreq);
+                }
                  catch (RemoteException e) {
-		      Log.e(LOGTAG, "SweepResults:Tune failed\n");
+			Log.d(LOGTAG, "SweepResults:Tune failed\n");
 		 }
 
                 catch (InterruptedException e) {
 			/*Stop the thrad*/
-		       break;
+			break;
                 }
             }
             mTestRunning = false;
             Message updateStop = new Message();
             updateStop.what = STATUS_DONE;
             try {
-                 Log.d(LOGTAG, "Going to set auto hi-lo injection\n");
-                 mService.setHiLoInj(Auto);
+              Log.d(LOGTAG, "Going to set auto hi-lo injection\n");
+              mService.setHiLoInj(Auto);
             } catch (RemoteException e) {
-                 e.printStackTrace();
+                    e.printStackTrace();
             }
             mUIUpdateHandlerHandler.sendMessage(updateStop);
        }
@@ -1031,57 +810,40 @@ public class FMStats extends Activity  {
 
     private Result GetFMStatsForFreq(int freq)
     {
-        Result result = new Result();
+        Result result =new Result();
         Log.d(LOGTAG,"freq is "+freq);
         result.setFreq(Integer.toString(freq));
-        byte nRssi = 0;
+        byte nRssi =0;
         int nIoC = 0;
-        int dummy = 0;
         int nIntDet = 0;
         int nMpxDcc = 0;
         byte nSINR = 0;
-        if((null != mService)) {
+        if(null != mService) {
            try {
-               dummy = mService.getRssi();
-               if (dummy != Integer.MAX_VALUE) {
-                   nRssi = (byte)dummy;
-                   result.setRSSI(Byte.toString(nRssi));
-               } else {
-                   return null;
-               }
+               nRssi = (byte)mService.getRssi();
+               result.setRSSI(Byte.toString(nRssi));
            } catch (RemoteException e) {
                e.printStackTrace();
            }
 
            try {
                nIoC = mService.getIoC();
-               if (nIoC != Integer.MAX_VALUE)
-                   result.setIoC(Integer.toString(nIoC));
-               else
-                   return null;
+               result.setIoC(Integer.toString(nIoC));
            } catch (RemoteException e) {
                e.printStackTrace();
            }
 
-           if(isTransportLayerSMD()) {
+           if("smd".equals(SystemProperties.get("ro.qualcomm.bt.hci_transport"))) {
               try {
-                  dummy = mService.getSINR();
-                  if (dummy != Integer.MAX_VALUE) {
-                      nSINR = (byte)dummy;
-                      result.setSINR(Integer.toString(nSINR));
-                  } else {
-                      return null;
-                  }
+                  nSINR = (byte)mService.getSINR();
+                  result.setSINR(Integer.toString(nSINR));
               } catch (RemoteException e) {
                   e.printStackTrace();
               }
            } else {
               try {
                   nMpxDcc = mService.getMpxDcc();
-                  if (nMpxDcc != Integer.MAX_VALUE)
-                      result.setMpxDcc(Integer.toString(nMpxDcc));
-                  else
-                      return null;
+                  result.setMpxDcc(Integer.toString(nMpxDcc));
               } catch (RemoteException e) {
                   e.printStackTrace();
               }
@@ -1089,16 +851,12 @@ public class FMStats extends Activity  {
 
            try {
                nIntDet = mService.getIntDet();
-               if (nIntDet != Integer.MAX_VALUE)
-                   result.setIntDet(Integer.toString(nIntDet));
-               else
-                   return null;
+               result.setIntDet(Integer.toString(nIntDet));
            } catch (RemoteException e) {
                e.printStackTrace();
            }
-        } else {
-           return null;
         }
+
         return result;
    }
 
@@ -1108,13 +866,14 @@ public class FMStats extends Activity  {
                switch (msg.what)
                {
                case STATUS_UPDATE:
-                    Result myRes = (Result) msg.obj;
-                    Log.d(LOGTAG,"Status update is" +myRes.mFreq);
-                    createResult(myRes);
-                    break;
+
+                   Result myRes = (Result) msg.obj;
+                   Log.d(LOGTAG,"Status update is" +myRes.mFreq);
+                   createResult(myRes);
+                   break;
                case STATUS_DONE:
-                    SetButtonState(true);
-                    break;
+                   SetButtonState(true);
+                  break;
                }
             }
     };
@@ -1215,7 +974,6 @@ public class FMStats extends Activity  {
           public void onDisabled()
           {
              Log.d(LOGTAG, "mServiceCallbacks.onDisabled :");
-             stopCurTest();
           }
 
           public void onRadioReset()
@@ -1223,11 +981,10 @@ public class FMStats extends Activity  {
              Log.d(LOGTAG, "mServiceCallbacks.onRadioReset :");
           }
 
-          public void onTuneStatusChanged()
+          public void onTuneStatusChanged(int frequency)
           {
              Log.d(LOGTAG, "mServiceCallbacks.onTuneStatusChanged :");
-             if (mTestRunning)
-                 mHandler.post(mTuneComplete);
+             mHandler.post(mTuneComplete);
           }
 
           public void onProgramServiceChanged()
@@ -1239,10 +996,7 @@ public class FMStats extends Activity  {
           {
              Log.d(LOGTAG, "mServiceCallbacks.onRadioTextChanged :");
           }
-          public void onExtenRadioTextChanged()
-          {
-             Log.d(LOGTAG, "Extended Radio Text changed:");
-          }
+
           public void onAlternateFrequencyChanged()
           {
              Log.d(LOGTAG, "mServiceCallbacks.onAlternateFrequencyChanged :");
@@ -1257,7 +1011,6 @@ public class FMStats extends Activity  {
           {
              Log.d(LOGTAG, "mServiceCallbacks.onSearchComplete :");
              /*Stop the update*/
-             mTestRunning = false;
              Message updateStop = new Message();
              updateStop.what = STATUS_DONE;
              mUIUpdateHandlerHandler.sendMessage(updateStop);
@@ -1302,45 +1055,15 @@ public class FMStats extends Activity  {
                      mSync.notify();
                  }
              }
-            if((mTestSelected == SEARCH_TEST) && (mService != null)) {
+            if(mTestSelected == SEARCH_TEST) {
                 /* On every Tune Complete generate the result for the current
                 Frequency*/
                 Message updateUI = new Message();
                 updateUI.what = STATUS_UPDATE;
                 int freq = FmSharedPreferences.getTunedFrequency();
-                updateUI.obj = (Object)GetFMStatsForFreq(freq);
-                if (updateUI.obj == null)
-                    updateUI.what = STATUS_DONE;
+                updateUI.obj = (Object)GetFMStatsForFreq(freq);;
                 mUIUpdateHandlerHandler.sendMessage(updateUI);
             }
          }
      };
-
-     private void stopCurTest() {
-         if (mTestRunning) {
-             switch(mTestSelected) {
-             case CUR_FREQ_TEST:
-                  break;
-             case SWEEP_TEST:
-             case CUR_MULTI_TEST:
-                  if (mMultiUpdateThread != null)
-                      mMultiUpdateThread.interrupt();
-                  break;
-             case SEARCH_TEST:
-                  mHandler.removeCallbacks(mTuneComplete);
-                  if (mService != null) {
-                      try {
-                           Message updateStop = new Message();
-                           updateStop.what = STATUS_DONE;
-                           mUIUpdateHandlerHandler.sendMessage(updateStop);
-                           mService.cancelSearch();
-                      } catch (RemoteException e) {
-                           e.printStackTrace();
-                      }
-                  }
-                  break;
-             }
-             mTestRunning = false;
-         }
-     }
  }
