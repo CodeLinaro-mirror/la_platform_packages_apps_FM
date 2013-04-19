@@ -1618,6 +1618,10 @@ public class FMRadioService extends Service
       {
           return (mService.get().setIntfDetHighTh(intfHighTh));
       }
+      public boolean setRxRepeatCount(int count)
+      {
+           return (mService.get().setRxRepeatCount(count));
+      }
    }
    private final IBinder mBinder = new ServiceStub(this);
 
@@ -2927,6 +2931,12 @@ public class FMRadioService extends Service
    public boolean setIntfDetHighTh(int intfHighTh) {
       if(mReceiver != null)
          return mReceiver.setOffChannelThreshold(intfHighTh);
+      else
+         return false;
+   }
+   public boolean setRxRepeatCount(int count) {
+      if(mReceiver != null)
+         return mReceiver.setPSRxRepeatCount(count);
       else
          return false;
    }

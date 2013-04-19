@@ -53,5 +53,6 @@ interface IFMRadioService
     boolean setIntfDetLowTh(int intfLowTh);
     boolean setIntfDetHighTh(int intfHighTh);
     String getExtenRadioText();
+    boolean setRxRepeatCount(int count);
 }
 
