@@ -215,7 +215,7 @@ public class FMRadio extends Activity
    private int mStereo = -1;
 
    // default audio device - speaker
-   private static int mAudioRoute = FMRadioService.RADIO_AUDIO_DEVICE_SPEAKER;
+   private static int mAudioRoute = FMRadioService.RADIO_AUDIO_DEVICE_WIRED_HEADSET;
    private static boolean mFMStats = false;
 
 
@@ -1105,7 +1105,7 @@ public class FMRadio extends Activity
          }
       }
       Log.e(LOGTAG, "isWiredHeadsetAvailable: " + bAvailable);
-      return true;
+      return bAvailable;
    }
 
     /**
@@ -1124,7 +1124,7 @@ public class FMRadio extends Activity
              e.printStackTrace();
           }
        }
-       return true;
+       return bAvailable;
 
     }
     boolean isCallActive(){
