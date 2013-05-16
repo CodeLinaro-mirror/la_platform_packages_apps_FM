@@ -217,6 +217,8 @@
     <string name="set_IntfLowTh">Config Intf Det Low Threshold</string>
     <string name="enter_IntfHighTh">Enter Intf Det High Threshold</string>
     <string name="set_IntfHighTh">Config Intf Det High Threshold</string>
+    <string name="enter_RxRePeatCount">Enter RxRePeat count</string>
+    <string name="set_RxRePeatCount">Config RxRePeat count</string>
 
     <string name="rt_plus_tags">Tags</string>
 
