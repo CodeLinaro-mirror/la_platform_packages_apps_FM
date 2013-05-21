@@ -845,7 +845,7 @@ public class FMRadio extends Activity
           {
            try {
                if(bSpeakerPhoneOn){  // as Speaker is already on turn it off.
-                   stopRecording();
+                   //stopRecording();
                    mService.enableSpeaker(false);
                    mSpeakerButton.setImageResource(R.drawable.btn_earphone);
                    Log.d(LOGTAG, "Speaker phone is  turned off");
