@@ -1075,9 +1075,12 @@ public class FMRadioService extends Service
    }
 
    public void stopRecording() {
+       Log.d(LOGTAG,"  stop recording");
        mFmRecordingOn = false;
-       if (mRecorder == null)
+       if (mRecorder == null){
+           Log.d(LOGTAG,"  the  recorder is null");
            return;
+       }
        try {
              mRecorder.stop();
              mRecorder.reset();
@@ -1087,8 +1090,20 @@ public class FMRadioService extends Service
              e.printStackTrace();
        }
        int sampleLength = (int)((System.currentTimeMillis() - mSampleStart)/1000 );
-       if (sampleLength == 0)
+       if (sampleLength == 0){
+           Log.d(LOGTAG,"  sample lenth is 0,return");
+           //we should update UI
+           try
+           {
+               if((mServiceInUse) && (mCallbacks != null) ) {
+                  mCallbacks.onRecordingStopped();
+               }
+           } catch (RemoteException e)
+           {
+               e.printStackTrace();
+           }
            return;
+       }
        mSampleDuration = System.currentTimeMillis() - mSampleStart;
        String state = Environment.getExternalStorageState();
        Log.d(LOGTAG, "storage state is " + state);
