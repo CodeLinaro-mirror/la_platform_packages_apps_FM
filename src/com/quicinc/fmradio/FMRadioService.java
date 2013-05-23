@@ -1123,12 +1123,6 @@ public class FMRadioService extends Service
        try
        {
            if((mServiceInUse) && (mCallbacks != null) ) {
-
-              // if mSampleFile is not null,show toast message the file has been saved.
-              if (null != mSampleFile) {
-                   Toast.makeText(this,getString(R.string.save_record_file,mSampleFile.getAbsolutePath()),
-                      Toast.LENGTH_LONG).show();
-              }
               mCallbacks.onRecordingStopped();
            }
        } catch (RemoteException e)
@@ -1181,6 +1175,11 @@ public class FMRadioService extends Service
        int audioId = Integer.valueOf(result.getLastPathSegment());
        addToPlaylist(resolver, audioId, getPlaylistId(res));
 
+       // if mSampleFile is not null,show toast message the file has been saved.
+       if (null != mSampleFile) {
+            Toast.makeText(this,getString(R.string.save_record_file,mSampleFile.getAbsolutePath()),
+               Toast.LENGTH_LONG).show();
+       }
        // Notify those applications such as Music listening to the
        // scanner events that a recorded audio file just created.
        sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, result));
