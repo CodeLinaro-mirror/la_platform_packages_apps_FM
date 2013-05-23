@@ -108,7 +108,7 @@
     <string name="preset_empty_title">No Stations in the List</string>
     <string name="preset_empty_add_summary">Add Stations</string>
 
-    <string name="preset_add">Add TO Presets</string>
+    <string name="preset_add">Add To Presets</string>
     <string name="preset_replace">Replace</string>
     <string name="preset_tune">Tune</string>
     <string name="preset_rename">Rename</string>
