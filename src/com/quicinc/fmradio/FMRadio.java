@@ -2961,10 +2961,18 @@ public class FMRadio extends Activity
       // Current search state has changed refresh the menu.
       invalidateOptionsMenu();
       if (mIsScanOperation) {
-            mIsScanOperation = false;
-            Log.d(LOGTAG,"start the sation list");
-            Intent stationListIntent = new Intent().setClass(FMRadio.this,StationListActivity.class);
-            startActivity(stationListIntent);
+         try 
+         {
+            if(mService.isFmOn()){
+                mIsScanOperation = false;
+                Log.d(LOGTAG,"start the sation list");
+                Intent stationListIntent = new Intent().setClass(FMRadio.this,StationListActivity.class);
+                startActivity(stationListIntent);
+            }
+         }catch (RemoteException e)
+         {
+            e.printStackTrace();
+         }
       }
    }
 
@@ -3129,6 +3137,20 @@ public class FMRadio extends Activity
       mSleepMsgTV.setVisibility(vis);
    }
 
+   private boolean SameStationExits(int frequency){
+      SharedPreferences sp = getSharedPreferences(
+                FMRadio.SCAN_STATION_PREFS_NAME, 0);
+      int station_number = sp.getInt(FMRadio.NUM_OF_STATIONS, 0);
+      for (int i = 1; i <= station_number; i++) {
+          HashMap<String, String> item = new HashMap<String, String>();
+          int iFrequency = sp.getInt(FMRadio.STATION_FREQUENCY + i, 0);
+          if ( frequency == iFrequency) {
+              return true;
+          }
+      }
+      return false;
+   }
+   
    private Handler mUIUpdateHandlerHandler = new Handler() {
       public void handleMessage(Message msg) {
          switch (msg.what)
@@ -3395,10 +3417,19 @@ public class FMRadio extends Activity
          // we need refresh menu here.
          invalidateOptionsMenu();
          if (mIsScanOperation) {
-            mIsScanOperation = false;
-            Log.d(LOGTAG,"start the sation list");
-            Intent stationListIntent = new Intent().setClass(FMRadio.this,StationListActivity.class);
-            startActivity(stationListIntent);
+            try 
+            {
+                Thread.sleep(100);
+                if(mService.isFmOn()){
+                    mIsScanOperation = false;
+                    Log.d(LOGTAG,"start the sation list");
+                    Intent stationListIntent = new Intent().setClass(FMRadio.this,StationListActivity.class);
+                    startActivity(stationListIntent);
+                }
+            }catch (Exception e)
+            {
+               e.printStackTrace();
+            }
          }
       }
    };
@@ -3865,7 +3896,7 @@ public class FMRadio extends Activity
          if(mIsScaning){
              Log.d(LOGTAG,"isScanning....................");
              //ignore the min value we set.
-             if (frequency != mPrefs.getLowerLimit()) {
+             if (frequency != mPrefs.getLowerLimit() && !SameStationExits(frequency)) {
                  SharedPreferences sp = getSharedPreferences(SCAN_STATION_PREFS_NAME,0);
                  SharedPreferences.Editor editor = sp.edit();
                  int station_number = sp.getInt(NUM_OF_STATIONS, 0);
