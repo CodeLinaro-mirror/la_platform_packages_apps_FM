@@ -30,7 +30,6 @@
     android:orientation="vertical"
     android:layout_width="fill_parent"
     android:layout_height="fill_parent">
-
     <!-- This LinearLayout contains Station Information display and the function buttons -->
     <LinearLayout
         android:layout_width="fill_parent"
