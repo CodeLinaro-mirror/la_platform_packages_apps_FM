@@ -80,6 +80,9 @@ import com.quicinc.utils.A2dpDeviceStatus;
 import android.media.AudioManager;
 import android.content.ComponentName;
 import android.os.StatFs;
+import java.util.Timer;
+import java.util.TimerTask;
+
 
 /**
  * Provides "background" FM Radio (that uses the hardware) capabilities,
@@ -164,8 +167,10 @@ public class FMRadioService extends Service
    public static final long UNAVAILABLE = -1L;
    public static final long PREPARING = -2L;
    public static final long UNKNOWN_SIZE = -3L;
-   public static final long LOW_STORAGE_THRESHOLD = 50000000;
+   public static final long LOW_STORAGE_THRESHOLD = 5000000;
    private long mStorageSpace;
+   private Timer timer;
+   public static final int SPACE_DETECT = 1;
 
    private static final String IOBUSY_UNVOTE = "com.android.server.CpuGovernorService.action.IOBUSY_UNVOTE";
    private PhoneStateListener[] mPhoneStateListeners;
@@ -852,13 +857,15 @@ public class FMRadioService extends Service
 
         if (!updateAndShowStorageHint())
             return false;
-        long maxFileSize = mStorageSpace - LOW_STORAGE_THRESHOLD;
+        
+        //long maxFileSize = mStorageSpace - LOW_STORAGE_THRESHOLD;
         mRecorder = new MediaRecorder();
+        /*
         try {
               mRecorder.setMaxFileSize(maxFileSize);
         } catch (RuntimeException exception) {
 
-        }
+        }*/
 
         mSampleFile = null;
         File sampleDir = Environment.getExternalStorageDirectory();
@@ -938,9 +945,39 @@ public class FMRadioService extends Service
         });
 
         mSampleStart = System.currentTimeMillis();
+        //add to detect the remaining space every one second during recording, start
+		if (timer == null) {
+			timer = new Timer();
+		}
+		timer.schedule(new TimerTask() {
+			@Override
+			public void run() {
+				Message msg = new Message();
+				msg.what = SPACE_DETECT;
+				mSpaceDetectHandler.sendMessage(msg);
+			}
+		}, 0, 1000);
+		//add to detect the remaining space every one second during recording, end
         return true;
   }
 
+   //detect the remaining space during recording
+	final Handler mSpaceDetectHandler = new Handler() {
+		@Override
+		public void handleMessage(Message msg) {
+			if((msg.what== SPACE_DETECT)&& mFmRecordingOn){
+					//the record position is SDCard
+					if (getAvailableSpace()<LOW_STORAGE_THRESHOLD){
+						Log.d(LOGTAG, "space detect Maximum file size reached, stopping the recording");
+						stopRecording();
+                        // Show the toast.
+                        Toast.makeText(FMRadioService.this, R.string.FMRecording_reach_size_limit,
+                                  Toast.LENGTH_LONG).show();
+					}
+				
+			}
+		}
+	};
    public boolean startA2dpPlayback() {
         Log.d(LOGTAG, "In startA2dpPlayback");
     if( (true == mSingleRecordingInstanceSupported) &&
