@@ -18,6 +18,9 @@ endif
 LOCAL_PACKAGE_NAME := FM
 LOCAL_CERTIFICATE := platform
 
+#Disable building package
+ifndef REDUCED_APPS
 include $(BUILD_PACKAGE)
+endif
 
 endif
